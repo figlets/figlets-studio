@@ -23,6 +23,16 @@ any subject.
 
 Dashboards (files and chat) are saved in this browser's IndexedDB.
 
+## Examples
+
+The landing page offers ready-made starting points for trying the studio on varied data: whole dandisets,
+single sessions and single objects inside NWB files, across species (mouse, rat, macaque, human,
+zebrafish), techniques (single units, Neuropixels, ECoG, calcium imaging, pupil, behaviour, MRI,
+light-sheet microscopy, video) and formats (NWB, OME-Zarr, NIfTI, BIDS). Each pins a dandiset version and
+suggests a focus for the agent's first design. They live in [`src/lib/examples.ts`](src/lib/examples.ts):
+to add one, append an entry (for a file or an object, take the asset id and path from the dandiset's file
+listing, and the object path from the file's structure, e.g. in the New dashboard dialog).
+
 ## AI: two ways
 
 **OpenRouter API key.** Paste a key or use "Connect with OpenRouter". Any tool-capable model; the agent

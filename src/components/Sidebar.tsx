@@ -14,6 +14,7 @@ interface Props {
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onSettings: () => void;
+  onHome: () => void;
 }
 
 export default function Sidebar(props: Props) {
@@ -56,10 +57,10 @@ export default function Sidebar(props: Props) {
 
   return (
     <aside className="sidebar">
-      <div className="brand">
+      <button className={"brand" + (currentId ? "" : " active")} onClick={props.onHome} title="Home: examples and how to start">
         <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={22} height={22} />
         <span>Figlets Studio</span>
-      </div>
+      </button>
       <button className="btn btn-primary new-project" onClick={props.onNew} disabled={disabled}>
         + New dashboard
       </button>

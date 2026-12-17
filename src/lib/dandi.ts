@@ -322,7 +322,7 @@ export async function zarrInfoText(dandisetId: string, version: string, ref: str
     `Physical extent: ${sp.map((i) => { const [lo, hi] = img.extent(i); return `${m.axes[i].name} ${fmtN(lo)}..${fmtN(hi)}`; }).join(", ")}`,
     `Levels (${m.levels.length}):`,
     ...m.levels.map((l, i) => `  ${i}: shape ${l.shape.join("x")} ${l.dtype}, voxel ${l.scale.map(fmtN).join("x")}, chunks ${l.chunks.join("x")}${l.shards ? ` in shards ${l.shards.join("x")}` : ""}, ${l.codecs.join(" > ")}`),
-    m.channels.length > 1 || m.channels[0]?.window ? `Channels: ${m.channels.map((c) => `${c.label} #${c.color}${c.window ? ` window ${c.window.start}..${c.window.end}` : ""}`).join("; ")}` : "",
+    m.channels.length > 1 || m.channels[0]?.window ? `Channels: ${m.channels.map((c) => `${c.label} #${c.color}${c.window && Number.isFinite(c.window.start) && Number.isFinite(c.window.end) ? ` window ${c.window.start}..${c.window.end}` : ""}`).join("; ")}` : "",
     m.extraTransforms ? `Other coordinate transforms: ${JSON.stringify(m.extraTransforms).slice(0, 600)}` : "",
   ];
   const coarse = m.levels.length - 1;

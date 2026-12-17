@@ -13,6 +13,7 @@ import Chat from "./components/Chat";
 import PreviewPanel from "./components/PreviewPanel";
 import SettingsModal, { type SettingsFocus } from "./components/SettingsModal";
 import NewDashboardModal from "./components/NewDashboardModal";
+import Landing from "./components/Landing";
 import Splitter, { useStoredSize } from "./components/Splitter";
 
 export default function App() {
@@ -50,7 +51,11 @@ export default function App() {
 
   const refreshList = useCallback(async () => setProjects(await listProjects()), []);
 
+  // The landing page shows at startup and whenever the user goes "home"; an open dashboard stays loaded.
+  const [home, setHome] = useState(true);
+
   const openProject = useCallback(async (p: Project) => {
+    setHome(false);
     setProject(p);
     projectRef.current = p;
     return runtime.open(p.id, p.files);
@@ -94,14 +99,7 @@ export default function App() {
       .catch((e) => setModelsError(String(e.message ?? e)));
 
     (async () => {
-      const list = await listProjects();
-      setProjects(list);
-      if (list.length) {
-        const p = await getProject(list[0].id);
-        if (p) openProject(p);
-      } else {
-        setNewOpen(true);
-      }
+      setProjects(await listProjects());
     })();
   }, [openProject, setSettings]);
 
@@ -267,7 +265,11 @@ export default function App() {
   };
 
   const handleSelect = async (id: string) => {
-    if (running || publishStatus || id === project?.id) return;
+    if (id === project?.id) {
+      setHome(false);
+      return;
+    }
+    if (running || publishStatus) return;
     const p = await getProject(id);
     if (p) openProject(p);
   };
@@ -352,7 +354,7 @@ export default function App() {
 
   return (
     <div
-      className="app"
+      className={"app" + (home ? " home" : "")}
       style={{ "--sidebar-w": `${sidebarW}px`, "--chat-w": `${chatW}px`, "--preview-h": `${previewH}px` } as CSSProperties}
     >
       <Splitter
@@ -388,7 +390,8 @@ export default function App() {
       />
       <Sidebar
         projects={projects}
-        currentId={project?.id ?? null}
+        currentId={home ? null : project?.id ?? null}
+        onHome={() => setHome(true)}
         disabled={running || !!publishStatus}
         settings={settings}
         onNew={() => setNewOpen(true)}
@@ -398,6 +401,18 @@ export default function App() {
         onDelete={handleDelete}
         onSettings={() => setSettingsOpen("ai")}
       />
+      {home && (
+        <Landing
+          aiReady={aiReady}
+          aiLabel={aiLabel}
+          projects={projects}
+          busy={running || !!publishStatus}
+          onTry={(e) => createDashboard({ subject: e.subject, instructions: e.guidance })}
+          onNew={() => setNewOpen(true)}
+          onOpen={handleSelect}
+          onSettings={() => setSettingsOpen("ai")}
+        />
+      )}
       <Chat
         project={project}
         onClear={clearChat}
