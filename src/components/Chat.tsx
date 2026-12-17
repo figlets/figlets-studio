@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ChatMessage, ContentPart, ToolCall } from "../lib/agent";
 import { subjectOf, type Project } from "../lib/storage";
+import { splitNextSteps } from "../lib/nextSteps";
 
 interface Props {
   project: Project | null;
@@ -61,15 +62,20 @@ export default function Chat(props: Props) {
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 200) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  const submit = (text = input) => {
+  const send = (text: string) => {
     const t = text.trim();
-    if (!t || running || !canSend) return;
+    if (!t || running || !canSend) return false;
     props.onSend(t);
-    setInput("");
     requestAnimationFrame(() => {
       if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     });
+    return true;
   };
+  const submit = () => {
+    if (send(input)) setInput("");
+  };
+  // A next step from a reply is sent as it is; whatever the user is typing stays in the box.
+  const pick = (text: string) => void send(text);
 
   return (
     <section className="chat">
@@ -128,7 +134,13 @@ export default function Chat(props: Props) {
           </div>
         )}
         {messages.map((m, i) => (
-          <MessageView key={i} message={m} results={results} live={running && i === messages.length - 1} />
+          <MessageView
+            key={i}
+            message={m}
+            results={results}
+            live={running && i === messages.length - 1}
+            onPick={running || !canSend ? undefined : pick}
+          />
         ))}
         {running && messages[messages.length - 1]?.role !== "assistant" && <div className="thinking">Working…</div>}
       </div>
@@ -165,7 +177,15 @@ export default function Chat(props: Props) {
   );
 }
 
-function MessageView({ message, results, live }: { message: ChatMessage; results: Map<string, string>; live: boolean }) {
+interface MessageProps {
+  message: ChatMessage;
+  results: Map<string, string>;
+  live: boolean;
+  /** Send a next step as the user's request; missing while the agent is busy. */
+  onPick?: (text: string) => void;
+}
+
+function MessageView({ message, results, live, onPick }: MessageProps) {
   if (message.role === "tool") return null;
   if (message.role === "user") {
     if (typeof message.content !== "string") return <ScreenshotMessage parts={message.content} />;
@@ -173,9 +193,28 @@ function MessageView({ message, results, live }: { message: ChatMessage; results
     return <div className="msg user">{message.content}</div>;
   }
   const { content, tool_calls, _meta } = message;
+  // While the reply streams in, its list may be half-written: show it as text until it is done.
+  const { body, steps, after } = content && !live ? splitNextSteps(content) : { body: content, steps: [], after: "" };
   return (
     <div className="msg assistant">
-      {content && <div className="msg-text">{renderMarkdown(content)}</div>}
+      {body && <div className="msg-text">{renderMarkdown(body)}</div>}
+      {steps.length > 0 && (
+        <div className="next-steps">
+          <div className="next-steps-title">Next steps</div>
+          {steps.map((step) => (
+            <button
+              key={step}
+              className="suggestion"
+              onClick={() => onPick?.(step)}
+              disabled={!onPick}
+              title={onPick ? "Send this request" : "Wait for the agent to finish"}
+            >
+              {step}
+            </button>
+          ))}
+        </div>
+      )}
+      {after && <div className="msg-text">{renderMarkdown(after)}</div>}
       {tool_calls?.map((c) => <ToolRow key={c.id} call={c} result={results.get(c.id)} live={live} />)}
       {live && !content && !tool_calls?.length && <div className="thinking">Thinking…</div>}
       {_meta?.error && <div className="msg-error">{_meta.error}</div>}

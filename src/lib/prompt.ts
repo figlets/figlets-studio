@@ -126,7 +126,10 @@ const HOW_TO_WORK = `How to work:
 - The conversation may have been cleared while the project kept its files: if you don't know what's there,
   read DASHBOARD.md, src/layout.tsx and the panels before changing them.
 - When done, reply with a short summary of what the dashboard now shows (a few sentences, no code dumps) and,
-  when useful, one or two ideas for what could be added next.`;
+  when useful, ideas for what could be added next, in the NEXT STEPS format below.
+- NEXT STEPS format: end the reply with a line "Next steps:" and then a bullet list, nothing after it. Each
+  item is one line, written as a request the user could send you as it is (e.g. "- Add a raster of each
+  unit aligned to movement onset"): the chat turns each into a button that sends it.`;
 
 export function systemPrompt(s: Subject): string {
   return [intro(s), COMMON_SETUP, structure(s), LIBRARIES, dataTools(s), ENVIRONMENT, speed(s), HOW_TO_WORK].join("\n\n");
@@ -154,8 +157,8 @@ fast, rather than everything the data could support. Prefer one good view of the
 partial ones; leave out panels that would show "not available" for this data.`;
   const finish = (n: number, check: string) => `${n}. Build it, check it in the preview (${check}), and fix any problems.
 ${n + 1}. Run measure_performance with build: true, and fix what is over budget.
-${n + 2}. Reply with a short summary of what the dashboard shows, then a list of three to five concrete things that
-   could be added next, specific to this data (one line each), so the user can pick one.`;
+${n + 2}. Reply with a short summary of what the dashboard shows, then three to five concrete things that could
+   be added next, specific to this data, in the NEXT STEPS format, so the user can pick one.`;
   if (s.kind === "dandiset")
     return `Design a starting dashboard for DANDI:${s.dandisetId}${s.name ? ` ("${s.name}")` : ""}.
 

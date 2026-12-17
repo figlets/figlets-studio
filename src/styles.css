@@ -512,8 +512,26 @@ body.resizing iframe {
   cursor: pointer;
   text-align: left;
 }
-.suggestion:hover {
+.suggestion:hover:not(:disabled) {
   border-color: var(--accent);
+}
+.suggestion:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.next-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.next-steps + .msg-text {
+  margin-top: 10px;
+}
+.next-steps-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
 .msg.user {
   align-self: flex-end;
