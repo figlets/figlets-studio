@@ -132,52 +132,71 @@ export function systemPrompt(s: Subject): string {
   return [intro(s), COMMON_SETUP, structure(s), LIBRARIES, dataTools(s), ENVIRONMENT, speed(s), HOW_TO_WORK].join("\n\n");
 }
 
-export function initialPrompt(s: Subject, instructions?: string): string {
-  const extra = instructions?.trim() ? `\nThe user's guidance for this dashboard:\n${instructions.trim()}\n` : "";
-  const finish = `4. Build it, check it in the preview, and fix any problems.
-5. Run measure_performance with build: true, and fix what is over budget.`;
+/**
+ * The first design request. It asks for a small first version (a few panels that answer the basic
+ * questions well) and a list of what could come next, so the user builds the rest by chatting.
+ * `instructions` are the user's own words (followed in full); `ideas` (e.g. an example's suggested
+ * focus) are directions to pick from, not a checklist.
+ */
+export function initialPrompt(s: Subject, opts: { instructions?: string; ideas?: string } = {}): string {
+  const instructions = opts.instructions?.trim();
+  const ideas = opts.ideas?.trim();
+  const extra = [
+    instructions && `\nThe user's guidance for this dashboard (follow it; it may ask for more than the usual first version):\n${instructions}`,
+    ideas &&
+      `\nIdeas for this dashboard: ${ideas}\nThese are directions, not a checklist: build the one or two that tell the most about the data, and offer the rest as next steps.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const firstVersion = `This is a FIRST VERSION, to grow by chatting with the user. Keep it minimal but useful: a few
+panels (about three to five) that each answer a basic question about the data clearly, done well and loading
+fast, rather than everything the data could support. Prefer one good view of the main data over several
+partial ones; leave out panels that would show "not available" for this data.`;
+  const finish = (n: number, check: string) => `${n}. Build it, check it in the preview (${check}), and fix any problems.
+${n + 1}. Run measure_performance with build: true, and fix what is over budget.
+${n + 2}. Reply with a short summary of what the dashboard shows, then a list of three to five concrete things that
+   could be added next, specific to this data (one line each), so the user can pick one.`;
   if (s.kind === "dandiset")
     return `Design a starting dashboard for DANDI:${s.dandisetId}${s.name ? ` ("${s.name}")` : ""}.
 
+${firstVersion}
+
 1. Explore the data first: explore (one call), then nwb_tree / nwb_read / zarr_info / dandi_read_text
    only where you need more. Note what the dataset is about and what is in the files.
-2. Plan an overview page that helps someone understand this dandiset at a glance: what it is, its subjects
-   and sessions, what kinds of data it holds, and the files. Keep useful starter panels, replace or remove
-   generic ones, and add panels specific to this dataset (e.g. sessions per subject, recording durations,
-   trial counts, units per session, data modalities) when the metadata and files support them. Anything that
-   needs many files is BAKED (src/bake/*.ts + bake_data + useBaked), not read when the page loads.
-3. Design the per-file page (assetPage) for the dataset's main files: what they contain (e.g. trials table, a
-   timeline of events/intervals, units and their spikes, behavioural time series, images), using figlets widgets
-   where they fit. Read figlets' docs before using them.
-4. Build it, check it in the preview (overview and at least one file's page), and fix any problems.
-5. Run measure_performance with build: true on the overview and one file's page, and fix what is over budget.
+2. Overview page: what the dataset is, and the files, plus the one or two dataset-specific summaries that
+   matter most (e.g. sessions per subject, or recording durations). Remove starter panels that don't help
+   for this data. Anything that needs many files is BAKED (src/bake/*.ts + bake_data + useBaked).
+3. File page (assetPage): keep the starter's file info and contents, and add at most one view of the main
+   data in the dataset's typical file (e.g. its trials table, or a timeline of its events). Read figlets'
+   docs before using its widgets.
+${finish(4, "the overview and one file's page")}
 ${extra}`;
   if (s.objectPath)
     return `Design a starting dashboard about ${s.objectPath} in ${s.path} (DANDI:${s.dandisetId}).
 
+${firstVersion}
+
 1. Explore first: explore (one call), then nwb_tree on the object and nwb_read on its datasets (a few values each)
    to learn exactly what it holds: its neurodata type, columns or data, units, time base, sizes.
-2. Plan a dashboard about this object, suited to its type, showing it as fully as is useful. For example:
-   - a table (units, trials, electrodes, any DynamicTable): the table itself (sortable, filterable), summaries of
-     its columns (distributions, counts per category), and views of ragged columns (e.g. spike times as rasters);
-   - a time series (TimeSeries, ElectricalSeries, SpatialSeries…): the signal over time, streamed, with zoom and a
-     shared clock (figlets timeline), its rate, units and description, and summaries (e.g. a histogram of values);
-   - intervals or events: a timeline, durations and counts per type;
+2. Say what the object is in plain words, then show it in the one way that suits its type best, e.g.
+   - a table (units, trials, any DynamicTable): the table itself, sortable, and perhaps one summary of its key column;
+   - a time series: the signal over time, streamed, with zoom (figlets timeline), and its rate and units;
+   - intervals or events: a timeline with counts per type;
    - images or video: a viewer.
-   Use the rest of the file only as context (e.g. trials to align to), and say what the object is in plain words.
+   Use the rest of the file only where the object needs it.
 3. Read figlets' docs (recipes.md, catalog.md, examples/units-dashboard) before using its widgets.
-${finish}
+${finish(4, "the main view shows real data")}
 ${extra}`;
   return `Design a starting dashboard about one NWB file: ${s.path} (DANDI:${s.dandisetId}), usually one session.
 
+${firstVersion}
+
 1. Explore first: explore (one call), then nwb_tree / nwb_read where you need more. Note what the file holds:
    trials and other intervals, events, units, behavioural time series, LFP or raw ephys, images or video.
-2. Plan a dashboard about this session: what it is (subject, task, duration, counts) at the top, then views of
-   what it contains, on one shared clock where it fits: a timeline of its intervals, events and signals (figlets
-   Timeline and Transport), trial-aligned views (rasters, PSTHs) when there are trials and units, the units
-   table and a unit's details, behaviour over time. Use figlets' session model (NwbSession and the mappers);
-   read recipes.md, catalog.md and examples/units-dashboard first.
-3. Keep the first screen fast: summary panels first, heavy views below or loaded on demand.
-${finish}
+2. A summary of the session at the top (subject, task, duration, counts), then one or two views of its main
+   data, e.g. a timeline of its trials and events (figlets Timeline and Transport) or the units with a raster.
+   Keep the starter's contents panel. Use figlets' session model (NwbSession and the mappers); read
+   recipes.md, catalog.md and examples/units-dashboard first.
+${finish(3, "the main views show real data")}
 ${extra}`;
 }

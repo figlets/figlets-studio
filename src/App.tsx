@@ -209,7 +209,7 @@ export default function App() {
   const stop = () => abortRef.current?.abort();
 
   // ---- dashboards ----
-  const createDashboard = async (d: { subject: Subject; instructions: string }) => {
+  const createDashboard = async (d: { subject: Subject; instructions?: string; ideas?: string }) => {
     const now = Date.now();
     const s = d.subject;
     const p: Project = {
@@ -223,7 +223,7 @@ export default function App() {
       dandisetId: s.dandisetId,
       dandisetVersion: s.version,
       dandisetName: s.kind === "dandiset" ? s.name : s.dandisetName,
-      pendingDesign: aiReady ? initialPrompt(s, d.instructions) : undefined,
+      pendingDesign: aiReady ? initialPrompt(s, { instructions: d.instructions, ideas: d.ideas }) : undefined,
     };
     await saveProject(p);
     await refreshList();
@@ -407,7 +407,7 @@ export default function App() {
           aiLabel={aiLabel}
           projects={projects}
           busy={running || !!publishStatus}
-          onTry={(e) => createDashboard({ subject: e.subject, instructions: e.guidance })}
+          onTry={(e) => createDashboard({ subject: e.subject, ideas: e.guidance })}
           onNew={() => setNewOpen(true)}
           onOpen={handleSelect}
           onSettings={() => setSettingsOpen("ai")}
