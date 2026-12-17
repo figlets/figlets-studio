@@ -46,11 +46,12 @@ export default function Landing({ aiReady, aiLabel, projects, busy, onTry, onNew
         <header className="landing-hero">
           <h1>Figlets Studio</h1>
           <p>
-            Interactive dashboards for neuroscience data, designed with an AI agent. Pick a starting point, watch the
+            Interactive dashboards for scientific data, designed with an AI agent. Pick a starting point, watch the
             agent explore the data and build a dashboard live, then chat with it to change anything.
           </p>
           <div className="dev-note">
-            In development: try the examples below and see what works, what breaks and what surprises you.
+            In development. For now the data comes from the DANDI Archive; other sources are coming. Try the examples
+            below and see what works, what breaks and what surprises you.
           </div>
         </header>
 

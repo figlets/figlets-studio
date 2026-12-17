@@ -19,7 +19,7 @@ src/lib/ (they may move into figlets later).
   (dandi_read_text) for orientation (e.g. RAS: pass upAxes={["z","y"]}), units and methods.`;
 
 function intro(s: Subject): string {
-  const role = "You are an expert front-end engineer and neuroscience data scientist.";
+  const role = "You are an expert front-end engineer and scientific data analyst, who builds clear, rigorous views of research data.";
   if (s.kind === "dandiset")
     return `${role} You build and refine an interactive dashboard for one dandiset from the DANDI Archive:
 DANDI:${s.dandisetId} (version ${s.version})${s.name ? `, "${s.name}"` : ""}.`;
