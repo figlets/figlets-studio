@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { zipSync, strToU8 } from "fflate";
 import { runtime, type RuntimeState } from "../lib/runtime";
-import { setPreviewFrame } from "../lib/preview";
+import { previewLooksBlank, setPreviewFrame } from "../lib/preview";
 import type { FileMap } from "../lib/template";
 import { expiryLabel, manageUrl, type FigpackPublish } from "../lib/figpack";
 import Splitter, { useStoredSize } from "./Splitter";
@@ -52,6 +52,28 @@ export default function PreviewPanel(props: Props) {
   useEffect(() => {
     if (!rt.buildUrl) setShowBuild(false);
   }, [rt.buildUrl]);
+
+  // A preview that loads blank (seen on a first load in a fresh sandbox) gets one automatic reload,
+  // once per dev server; an app that renders nothing for real stays blank after that.
+  const frameKey = `${frameUrl}|${rt.previewNonce}`;
+  const autoReloaded = useRef<string | null>(null);
+  const blankCheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(blankCheck.current), []);
+  const onFrameLoad = () => {
+    clearTimeout(blankCheck.current);
+    if (showBuild || autoReloaded.current === frameKey) return;
+    const key = frameKey;
+    const check = (attempt: number) => {
+      blankCheck.current = setTimeout(async () => {
+        if (!(await previewLooksBlank()) || autoReloaded.current === key) return;
+        if (attempt < 2) return check(attempt + 1);
+        autoReloaded.current = key;
+        runtime.log("[the preview loaded blank: reloading it]\n");
+        setReloadKey((k) => k + 1);
+      }, 3000);
+    };
+    check(1);
+  };
 
   const build = async () => {
     setBuildFailed(false);
@@ -208,7 +230,7 @@ export default function PreviewPanel(props: Props) {
         )}
         <div className="pane preview-pane" hidden={tab !== "preview"}>
           {frameUrl ? (
-            <iframe ref={setPreviewFrame} key={`${reloadKey}-${rt.previewNonce}`} src={frameUrl!} title="App preview" allow="cross-origin-isolated; clipboard-write" />
+            <iframe ref={setPreviewFrame} key={`${reloadKey}-${rt.previewNonce}`} src={frameUrl!} onLoad={onFrameLoad} title="App preview" allow="cross-origin-isolated; clipboard-write" />
           ) : (
             <div className="preview-placeholder">
               {rt.status === "error" ? (

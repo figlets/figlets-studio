@@ -152,7 +152,7 @@ class Runtime {
     this.listeners.forEach((fn) => fn());
   }
 
-  private log(chunk: string) {
+  log(chunk: string) {
     let logs = appendTerminal(this.state.logs, chunk);
     if (logs.length > MAX_LOG) logs = logs.slice(-MAX_LOG);
     this.set({ logs });
@@ -263,6 +263,8 @@ class Runtime {
       this.set({ status: "installing", message: "Restoring dependencies…" });
       await wc.fs.mkdir("node_modules", { recursive: true });
       await wc.mount(snap, { mountPoint: "node_modules" });
+      // Vite's pre-bundled dependencies, if the snapshot caught them, may be half-written: Vite redoes them.
+      await wc.fs.rm("node_modules/.vite", { recursive: true, force: true });
       // Snapshots don't keep the executable bit of node_modules/.bin: let npm relink those (~0.3 s).
       await wc.fs.rm("node_modules/.bin", { recursive: true, force: true });
       const relink = await wc.spawn("npm", ["rebuild", "--ignore-scripts", "--no-audit", "--no-fund"]);

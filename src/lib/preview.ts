@@ -113,6 +113,19 @@ export function probe<T>(cmd: string, args: Record<string, unknown> = {}, timeou
 }
 
 export const snapshotPreview = () => probe<Snapshot>("snapshot");
+
+/**
+ * True if the loaded preview shows nothing: no text, controls or canvases, or no probe at all (the
+ * frame holds something other than the app). Seen on a first load in a fresh sandbox; a reload fixes it.
+ */
+export async function previewLooksBlank(): Promise<boolean> {
+  try {
+    const s = await probe<Snapshot>("snapshot", {}, 5000);
+    return !s.text.trim() && s.interactive.length === 0 && s.canvases.length === 0;
+  } catch {
+    return true;
+  }
+}
 export const screenshotPreview = async (maxWidth = 1024): Promise<Screenshot> => {
   const shot = await probe<Screenshot>("screenshot", { maxWidth }, 30_000);
   // Right after a reload (or while the tab is hidden) the viewport can be 0 px tall: the image is empty.
