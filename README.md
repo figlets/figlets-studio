@@ -1,7 +1,12 @@
-# Dandiset Dashboard
+# Figlets Studio
 
-Interactive dashboards for [DANDI](https://dandiarchive.org) datasets, designed by an AI agent and refined
-by chatting with it. Everything runs in the browser.
+Interactive dashboards for scientific data, designed by an AI agent and refined by chatting with it,
+built from [figlets](https://github.com/figlets/lib1) components. Everything runs in the browser.
+
+This project continues [Dandiset Dashboard](https://github.com/figlets/dandiset-dashboard) (forked with
+its history; that repository is kept as a snapshot). For now it does what Dandiset Dashboard did:
+dashboards for [DANDI](https://dandiarchive.org) dandisets. Next: dashboards about any subject (one session,
+one object or data type in an NWB file, data at any URL…).
 
 1. **Pick a dandiset**: search the archive, or paste an id or URL. Optionally say what to focus on.
 2. **The agent designs a starting dashboard.** It reads the dandiset's metadata, lists its files and reads
@@ -23,7 +28,7 @@ loop runs in the page and usage is billed to your OpenRouter account.
 **Claude Code on your computer (your Claude subscription).** Run the helper in a terminal:
 
 ```bash
-npx -y https://figlets.github.io/dandiset-dashboard/helper/dandiset-dashboard-helper.tgz
+npx -y https://figlets.github.io/figlets-studio/helper/figlets-studio-helper.tgz
 ```
 
 It prints a pairing code and a link. Open the link (or paste the code in Settings → AI). From then on the
@@ -45,7 +50,7 @@ browser tab ──ws://127.0.0.1:<port>──▶ helper ──spawns──▶ cl
 ```
 
 Security: the helper listens on 127.0.0.1 only. WebSocket connections must come from an allowed origin
-(`https://figlets.github.io`, `http://localhost:5327`/`5328`) and present the pairing code. The MCP
+(`https://figlets.github.io`, `http://localhost:5337`/`5338`) and present the pairing code. The MCP
 endpoint is at a random per-process path and refuses browser requests. The helper never reads or forwards
 your Claude credentials: the CLI uses its own stored login. `ANTHROPIC_API_KEY` is removed from the CLI's
 environment so your subscription is used (pass `--use-api-key` to keep it).
@@ -59,10 +64,10 @@ Helper options (flags or environment variables):
 
 | Flag | Env var | Default |
 | --- | --- | --- |
-| `--port N` | `DANDISET_DASHBOARD_HELPER_PORT` | 51745; if taken, the next free port up to 51754, then any free port |
-| `--token SECRET` | `DANDISET_DASHBOARD_HELPER_TOKEN` | random per run (fix it to keep one pairing code) |
-| `--allow-origin URL` | `DANDISET_DASHBOARD_ORIGINS` (comma-separated) | extra page origins, e.g. a self-hosted copy |
-| `--claude PATH` | `DANDISET_DASHBOARD_CLAUDE` | `claude` on your PATH |
+| `--port N` | `FIGLETS_STUDIO_HELPER_PORT` | 51755; if taken, the next free port up to 51764, then any free port |
+| `--token SECRET` | `FIGLETS_STUDIO_HELPER_TOKEN` | random per run (fix it to keep one pairing code) |
+| `--allow-origin URL` | `FIGLETS_STUDIO_ORIGINS` (comma-separated) | extra page origins, e.g. a self-hosted copy |
+| `--claude PATH` | `FIGLETS_STUDIO_CLAUDE` | `claude` on your PATH |
 | `--use-api-key` | | removes `ANTHROPIC_API_KEY` from the CLI's environment unless set |
 
 Browsers: Chrome and Firefox allow `https://figlets.github.io` to open `ws://127.0.0.1` after a one-time
@@ -121,10 +126,10 @@ Shared by both backends ([`src/lib/tools.ts`](src/lib/tools.ts)):
 
 ```bash
 npm install
-npm run dev        # http://localhost:5327
+npm run dev        # http://localhost:5337
 ```
 
-For the helper from a clone: `cd helper && npm install && node dandiset-dashboard-helper.mjs`.
+For the helper from a clone: `cd helper && npm install && node figlets-studio-helper.mjs`.
 `node helper/test-client.mjs` starts the helper and runs one toy turn on Claude Code, without the page.
 
 ## How it works
@@ -138,7 +143,7 @@ For the helper from a clone: `cd helper && npm install && node dandiset-dashboar
 | DANDI search and the data tools (metadata, files, NWB structure) | `src/lib/dandi.ts` |
 | OpenRouter agent loop | `src/lib/agent.ts` |
 | Claude Code: helper connection, stream-json → chat | `src/lib/helper.ts` |
-| Claude Code helper (local) | `helper/dandiset-dashboard-helper.mjs` |
+| Claude Code helper (local) | `helper/figlets-studio-helper.mjs` |
 | WebContainer: boot, install, dev server, files, shell | `src/lib/runtime.ts` (from App Builder) |
 | Preview probe: outline, screenshot, interactions | `src/lib/preview.ts`, `src/lib/preview-probe.js` (from App Builder) |
 | figpack publish and import | `src/lib/figpack.ts` (from App Builder) |

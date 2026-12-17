@@ -23,7 +23,7 @@ export interface Project {
 
 export type ProjectSummary = Pick<Project, "id" | "name" | "createdAt" | "updatedAt" | "dandisetId">;
 
-const DB_NAME = "dandiset-dashboard";
+const DB_NAME = "figlets-studio";
 const STORE = "projects";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -92,7 +92,7 @@ const DEFAULT_SETTINGS: Settings = {
   figpackApiKey: "",
 };
 
-const SETTINGS_KEY = "dandiset-dashboard:settings";
+const SETTINGS_KEY = "figlets-studio:settings";
 
 export function loadSettings(): Settings {
   try {

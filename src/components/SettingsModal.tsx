@@ -294,7 +294,7 @@ function ClaudeCodeSettings({ settings, onChange }: { settings: Settings; onChan
             <div className="field-label">Open the link it prints, or paste its pairing code</div>
             <div className="key-row">
               <input
-                placeholder="e.g. 51745-k3f9x2p8q7"
+                placeholder="e.g. 51755-k3f9x2p8q7"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && connect()}

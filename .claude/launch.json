@@ -2,10 +2,10 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "dandiset-dashboard",
+      "name": "figlets-studio",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 5327
+      "port": 5337
     }
   ]
 }

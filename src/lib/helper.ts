@@ -1,4 +1,4 @@
-// The Claude Code backend. The user runs the local helper (helper/dandiset-dashboard-helper.mjs), which
+// The Claude Code backend. The user runs the local helper (helper/figlets-studio-helper.mjs), which
 // prints a pairing code ("<port>-<secret>"). This page connects to ws://127.0.0.1:<port>, proves it knows
 // the secret, and then starts agent turns: the helper runs the user's own `claude` CLI headless with only
 // our tools (served to it over MCP), streams its events here, and relays each tool call for us to run.
@@ -16,14 +16,14 @@ export interface HelperState {
   mismatch: boolean;
 }
 
-const STORAGE_KEY = "dandiset-dashboard:helper-code";
-const PROTOCOL = 1; // PROTOCOL in helper/dandiset-dashboard-helper.mjs
+const STORAGE_KEY = "figlets-studio:helper-code";
+const PROTOCOL = 1; // PROTOCOL in helper/figlets-studio-helper.mjs
 const CODE_RE = /^\s*(\d{4,5})-([a-z0-9]{6,64})\s*$/i;
 const RETRY_FOR_MS = 60_000;
 
 // Built by helper/build.mjs and served with the GitHub Pages site: npx runs it with nothing to install.
-export const HELPER_COMMAND = "npx -y https://figlets.github.io/dandiset-dashboard/helper/dandiset-dashboard-helper.tgz";
-export const HELPER_COMMAND_FROM_CLONE = "node helper/dandiset-dashboard-helper.mjs";
+export const HELPER_COMMAND = "npx -y https://figlets.github.io/figlets-studio/helper/figlets-studio-helper.tgz";
+export const HELPER_COMMAND_FROM_CLONE = "node helper/figlets-studio-helper.mjs";
 
 export function parsePairingCode(code: string): { port: number; secret: string } | null {
   const m = CODE_RE.exec(code);
@@ -88,7 +88,7 @@ class HelperClient {
   connect(code: string, quiet = false) {
     const parsed = parsePairingCode(code);
     if (!parsed) {
-      this.set({ status: "error", message: "That doesn't look like a pairing code (it looks like 51745-abc123…)." });
+      this.set({ status: "error", message: "That doesn't look like a pairing code (it looks like 51755-abc123…)." });
       return;
     }
     this.wanted = true;

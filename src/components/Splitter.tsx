@@ -2,7 +2,7 @@
 // Home) to go back to the default; arrow keys move it too.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
-const KEY = "dandiset-dashboard:layout";
+const KEY = "figlets-studio:layout";
 
 function readAll(): Record<string, number> {
   try {

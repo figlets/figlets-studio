@@ -25,6 +25,6 @@ export default defineConfig({
   // figlets: the agent's nwb_tree / nwb_read tools read NWB files here with its RemoteH5 (h5wasm workers).
   plugins: [react(), figlets(), crossOriginIsolation],
   // template/ is embedded as raw text (src/lib/template.ts), not served or watched as part of this app.
-  server: { port: 5327, strictPort: true, watch: { ignored: ["**/template/node_modules/**", "**/template/dist/**"] } },
-  preview: { port: 5328 },
+  server: { port: 5337, strictPort: true, watch: { ignored: ["**/template/node_modules/**", "**/template/dist/**"] } },
+  preview: { port: 5338 },
 });

@@ -6,12 +6,12 @@ import WebSocket from "ws";
 
 const prompt = process.argv[2] ?? "Call the add tool with a=2 and b=3, then tell me the result in one short sentence.";
 const model = process.argv[3] ?? "haiku";
-const helper = spawn(process.execPath, ["dandiset-dashboard-helper.mjs", "--port", "51790", "--token", "devtest123"], {
+const helper = spawn(process.execPath, ["figlets-studio-helper.mjs", "--port", "51790", "--token", "devtest123"], {
   cwd: new URL(".", import.meta.url).pathname,
   stdio: ["ignore", "inherit", "inherit"],
 });
 await new Promise((r) => setTimeout(r, 1500));
-const ws = new WebSocket("ws://127.0.0.1:51790", { origin: "http://localhost:5327" });
+const ws = new WebSocket("ws://127.0.0.1:51790", { origin: "http://localhost:5337" });
 const done = (code) => { ws.close(); helper.kill(); process.exit(code); };
 ws.on("open", () => ws.send(JSON.stringify({ type: "hello", secret: "devtest123" })));
 ws.on("message", (data) => {

@@ -3,7 +3,7 @@
 // dashboard starts from the same template) mounts the snapshot in about a second instead of running
 // `npm install` (20–60 s). The newest few are kept.
 
-const DB_NAME = "dandiset-dashboard-deps";
+const DB_NAME = "figlets-studio-deps";
 const STORE = "snapshots";
 const KEEP = 3;
 const FORMAT = 1; // bump to drop old snapshots if their layout ever changes

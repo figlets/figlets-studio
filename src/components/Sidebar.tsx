@@ -57,7 +57,7 @@ export default function Sidebar(props: Props) {
     <aside className="sidebar">
       <div className="brand">
         <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={22} height={22} />
-        <span>Dandiset Dashboard</span>
+        <span>Figlets Studio</span>
       </div>
       <button className="btn btn-primary new-project" onClick={props.onNew} disabled={disabled}>
         + New dashboard

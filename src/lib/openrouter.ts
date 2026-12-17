@@ -84,7 +84,7 @@ export function formatPrice(perMillion: number): string {
 
 // ---- OAuth PKCE: https://openrouter.ai/docs/use-cases/oauth-pkce ----
 
-const VERIFIER_KEY = "dandiset-dashboard:pkce-verifier";
+const VERIFIER_KEY = "figlets-studio:pkce-verifier";
 
 function base64url(bytes: Uint8Array): string {
   let s = "";

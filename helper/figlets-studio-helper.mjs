@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dandiset Dashboard helper: lets the Dandiset Dashboard web page run its agent on your own,
+// Figlets Studio helper: lets the Figlets Studio web page run its agent on your own,
 // locally installed Claude Code (your Claude subscription), instead of an OpenRouter key.
 //
 //   browser tab ──ws://127.0.0.1:<port>──▶ this process ──spawns──▶ claude -p (your login)
@@ -18,10 +18,10 @@
 // claude CLI uses its own stored login.
 //
 // Options (flags or environment variables):
-//   --port <n>            DANDISET_DASHBOARD_HELPER_PORT    first port to try (default 51745; tries the next 9 too)
-//   --allow-origin <url>  DANDISET_DASHBOARD_ORIGINS        extra allowed page origins (comma-separated in the env var)
-//   --token <secret>      DANDISET_DASHBOARD_HELPER_TOKEN   fixed pairing secret, so the code survives restarts
-//   --claude <path>       DANDISET_DASHBOARD_CLAUDE         the claude executable (default: "claude" on PATH)
+//   --port <n>            FIGLETS_STUDIO_HELPER_PORT    first port to try (default 51755; tries the next 9 too)
+//   --allow-origin <url>  FIGLETS_STUDIO_ORIGINS        extra allowed page origins (comma-separated in the env var)
+//   --token <secret>      FIGLETS_STUDIO_HELPER_TOKEN   fixed pairing secret, so the code survives restarts
+//   --claude <path>       FIGLETS_STUDIO_CLAUDE         the claude executable (default: "claude" on PATH)
 //   --use-api-key                                           keep ANTHROPIC_API_KEY if set (default: removed, so
 //                                                           your subscription login is used)
 import { spawn, execFile } from "node:child_process";
@@ -40,17 +40,17 @@ const VERSION =
 const PROTOCOL = 1;
 const DEFAULT_ORIGINS = [
   "https://figlets.github.io",
-  "http://localhost:5327",
-  "http://127.0.0.1:5327",
-  "http://localhost:5328",
-  "http://127.0.0.1:5328",
+  "http://localhost:5337",
+  "http://127.0.0.1:5337",
+  "http://localhost:5338",
+  "http://127.0.0.1:5338",
 ];
-const APP_URL = "https://figlets.github.io/dandiset-dashboard/";
+const APP_URL = "https://figlets.github.io/figlets-studio/";
 
 // ---- options ----
 
 function fail(msg) {
-  process.stderr.write(`dandiset-dashboard-helper: ${msg}\n`);
+  process.stderr.write(`figlets-studio-helper: ${msg}\n`);
   process.exit(1);
 }
 
@@ -66,8 +66,8 @@ function parseArgs(argv) {
     else if (a === "--use-api-key") o.useApiKey = true;
     else if (a === "--help" || a === "-h") {
       process.stdout.write(
-        "Usage: dandiset-dashboard-helper [--port N] [--allow-origin URL]... [--token SECRET] [--claude PATH] [--use-api-key]\n" +
-          "Lets the Dandiset Dashboard web page run its agent on your local Claude Code login.\n",
+        "Usage: figlets-studio-helper [--port N] [--allow-origin URL]... [--token SECRET] [--claude PATH] [--use-api-key]\n" +
+          "Lets the Figlets Studio web page run its agent on your local Claude Code login.\n",
       );
       process.exit(0);
     } else if (a === "--version") {
@@ -79,23 +79,23 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const firstPort = args.port ?? Number(process.env.DANDISET_DASHBOARD_HELPER_PORT || 51745);
+const firstPort = args.port ?? Number(process.env.FIGLETS_STUDIO_HELPER_PORT || 51755);
 if (!Number.isInteger(firstPort) || firstPort < 1024 || firstPort > 65525) fail(`Invalid port: ${firstPort}`);
-const CLAUDE = args.claude ?? process.env.DANDISET_DASHBOARD_CLAUDE ?? "claude";
+const CLAUDE = args.claude ?? process.env.FIGLETS_STUDIO_CLAUDE ?? "claude";
 const allowedOrigins = new Set(
-  [...DEFAULT_ORIGINS, ...args.origins, ...(process.env.DANDISET_DASHBOARD_ORIGINS ?? "").split(",")]
+  [...DEFAULT_ORIGINS, ...args.origins, ...(process.env.FIGLETS_STUDIO_ORIGINS ?? "").split(",")]
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean),
 );
 
 const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes
 const randomSecret = (n) => Array.from(randomBytes(n), (b) => alphabet[b % alphabet.length]).join("");
-const secret = (args.token ?? process.env.DANDISET_DASHBOARD_HELPER_TOKEN ?? "").trim() || randomSecret(10);
+const secret = (args.token ?? process.env.FIGLETS_STUDIO_HELPER_TOKEN ?? "").trim() || randomSecret(10);
 if (!/^[a-z0-9]{6,64}$/i.test(secret)) fail("The token must be 6-64 letters or digits");
 const mcpSecret = randomSecret(24); // path of the MCP endpoint; only the claude processes we start know it
 
 // Claude runs in an empty working directory of its own (its sessions are stored under it, so --resume works).
-const WORKDIR = join(homedir(), ".dandiset-dashboard-helper", "work");
+const WORKDIR = join(homedir(), ".figlets-studio-helper", "work");
 mkdirSync(WORKDIR, { recursive: true });
 
 const log = (msg) => process.stderr.write(`[helper] ${msg}\n`);
@@ -224,7 +224,7 @@ async function handleRpc(req) {
       return reply({
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "dandiset-dashboard", version: VERSION },
+        serverInfo: { name: "figlets-studio", version: VERSION },
       });
     case "ping":
       return reply({});
@@ -237,7 +237,7 @@ async function handleRpc(req) {
         })),
       });
     case "tools/call": {
-      if (!run || !page) return reply({ content: [{ type: "text", text: "The Dandiset Dashboard page is not connected." }], isError: true });
+      if (!run || !page) return reply({ content: [{ type: "text", text: "The Figlets Studio page is not connected." }], isError: true });
       const callId = nextCallId++;
       const current = run;
       const result = await new Promise((resolve) => {
@@ -256,7 +256,7 @@ async function onHttp(req, res) {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   if (url.pathname === "/") {
     res.writeHead(200, { "Content-Type": "text/plain" });
-    return res.end(`dandiset-dashboard-helper ${VERSION}\n`);
+    return res.end(`figlets-studio-helper ${VERSION}\n`);
   }
   // Only the claude CLI talks to the MCP endpoint; a browser (any page) always sends Origin.
   if (url.pathname !== `/mcp/${mcpSecret}` || req.headers.origin) {
@@ -390,7 +390,7 @@ wss.on("connection", onConnection);
 const code = `${port}-${secret}`;
 const v = await checkClaude();
 process.stdout.write(
-  `\nDandiset Dashboard helper ${VERSION}\n` +
+  `\nFiglets Studio helper ${VERSION}\n` +
     (v
       ? `Claude Code: ${v}${args.useApiKey ? "" : " (using your Claude login; ANTHROPIC_API_KEY is ignored)"}\n`
       : `Warning: could not run "${CLAUDE}". Install Claude Code and log in first.\n`) +

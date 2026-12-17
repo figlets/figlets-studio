@@ -19,15 +19,17 @@ export interface FigpackPublish {
   createdAt: number;
   expiration: number; // ms since epoch; 0 = never (pinned)
   pinned?: boolean;
-  hasSource?: boolean; // dandiset-dashboard-source.json was uploaded with it
+  hasSource?: boolean; // figlets-studio-source.json was uploaded with it
   sourceError?: string; // why the source could not be included
 }
 
 /** Project source stored inside each published figure, so it can be imported back. */
-export const SOURCE_FILE = "dandiset-dashboard-source.json";
+export const SOURCE_FILE = "figlets-studio-source.json";
+/** Source files of figures published by Dandiset Dashboard (this app's predecessor), which import too. */
+const LEGACY_SOURCES: [file: string, format: string][] = [["dandiset-dashboard-source.json", "dandiset-dashboard-source"]];
 
 export interface AppSource {
-  format: "dandiset-dashboard-source";
+  format: "figlets-studio-source";
   version: 1;
   name: string;
   createdAt: string;
@@ -137,7 +139,7 @@ async function uploadBatch(apiKey: string, figureUrl: string, batch: [string, Ui
     { figureUrl, files: batch.map(([relativePath, b]) => ({ relativePath, size: b.length })) },
   );
   if (resp.mode === "client-signed") {
-    throw new Error("This figpack bucket needs client-side credentials, which Dandiset Dashboard doesn't support.");
+    throw new Error("This figpack bucket needs client-side credentials, which Figlets Studio doesn't support.");
   }
   const urls = new Map((resp.signedUrls ?? []).map((s) => [s.relativePath, s.signedUrl]));
   const queue = [...batch];
@@ -275,7 +277,7 @@ export async function publishToFigpack(opts: {
   const sourceBytes = opts.source
     ? new TextEncoder().encode(
         JSON.stringify({
-          format: "dandiset-dashboard-source",
+          format: "figlets-studio-source",
           version: 1,
           name: title,
           createdAt: new Date().toISOString(),
@@ -287,7 +289,7 @@ export async function publishToFigpack(opts: {
 
   onStatus?.("Creating figure…");
   const created = await call<ApiResponse & { figure: FigureInfo }>(apiKey, "/figures/create", {
-    figpackVersion: "dandiset-dashboard",
+    figpackVersion: "figlets-studio",
     bucket: BUCKET,
     totalFiles: entries.length + (sourceBytes ? 1 : 0),
     totalSize,
@@ -366,14 +368,19 @@ export function figureFolderUrl(input: string): string {
 /** Load the project source embedded in a published figure. */
 export async function fetchFigureSource(input: string): Promise<{ source: AppSource; figureUrl: string }> {
   const folder = figureFolderUrl(input);
-  let res: Response;
-  try {
-    res = await fetch(folder + SOURCE_FILE + "?cb=" + Date.now(), { cache: "no-store" });
-  } catch {
-    throw new Error("Could not reach the figure (network or CORS error).");
+  let res: Response | null = null;
+  let format = "figlets-studio-source";
+  for (const [file, fmt] of [[SOURCE_FILE, format], ...LEGACY_SOURCES]) {
+    try {
+      res = await fetch(folder + file + "?cb=" + Date.now(), { cache: "no-store" });
+    } catch {
+      throw new Error("Could not reach the figure (network or CORS error).");
+    }
+    format = fmt;
+    if (res.status !== 404 && res.status !== 403) break;
   }
-  if (res.status === 404 || res.status === 403) {
-    throw new Error("This figure has no Dandiset Dashboard source. It was published before source embedding, or by another tool.");
+  if (!res || res.status === 404 || res.status === 403) {
+    throw new Error("This figure has no Figlets Studio source. It was published before source embedding, or by another tool.");
   }
   if (!res.ok) throw new Error(`Could not load the figure's source (HTTP ${res.status}).`);
   let data: AppSource;
@@ -382,8 +389,8 @@ export async function fetchFigureSource(input: string): Promise<{ source: AppSou
   } catch {
     throw new Error("The figure's source file isn't valid JSON.");
   }
-  if (data?.format !== "dandiset-dashboard-source" || typeof data.files !== "object" || !data.files) {
-    throw new Error("The figure's source file isn't in Dandiset Dashboard's format.");
+  if ((data?.format as string) !== format || typeof data.files !== "object" || !data.files) {
+    throw new Error("The figure's source file isn't in Figlets Studio's format.");
   }
   for (const [path, content] of Object.entries(data.files)) {
     if (typeof content !== "string" || !path || path.startsWith("/") || path.split("/").includes("..")) {

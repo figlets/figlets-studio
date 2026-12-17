@@ -4,13 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.svg" />
-    <title>Dandiset Dashboard</title>
+    <title>Figlets Studio</title>
     <script>
       // Static hosts like GitHub Pages can't send the COOP/COEP headers WebContainers
       // need. If the page isn't cross-origin isolated, install coi-sw.js (which adds
       // them) and reload once. main.tsx waits while window.__coiPending is set.
       (function () {
-        var KEY = "dandiset-dashboard:coi-reloaded";
+        var KEY = "figlets-studio:coi-reloaded";
         if (window.crossOriginIsolated) {
           try { sessionStorage.removeItem(KEY); } catch (e) {}
           return;

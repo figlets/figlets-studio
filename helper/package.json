@@ -1,19 +1,19 @@
 {
-  "name": "dandiset-dashboard-helper",
+  "name": "figlets-studio-helper",
   "version": "0.1.0",
-  "description": "Lets the Dandiset Dashboard web page run its agent on your local Claude Code login",
+  "description": "Lets the Figlets Studio web page run its agent on your local Claude Code login",
   "type": "module",
   "bin": {
-    "dandiset-dashboard-helper": "dist/dandiset-dashboard-helper.mjs"
+    "figlets-studio-helper": "dist/figlets-studio-helper.mjs"
   },
   "files": [
-    "dist/dandiset-dashboard-helper.mjs"
+    "dist/figlets-studio-helper.mjs"
   ],
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "start": "node dandiset-dashboard-helper.mjs",
+    "start": "node figlets-studio-helper.mjs",
     "build": "node build.mjs",
     "test": "node test-client.mjs"
   },

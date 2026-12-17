@@ -79,7 +79,7 @@ async function streamCompletion(opts: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
       "HTTP-Referer": window.location.origin,
-      "X-Title": "Dandiset Dashboard",
+      "X-Title": "Figlets Studio",
     },
     body: JSON.stringify({
       model,
