@@ -2,6 +2,7 @@
 import type { FileMap } from "./template";
 import type { ChatMessage } from "./agent";
 import type { FigpackPublish } from "./figpack";
+import type { Subject } from "./subject";
 
 export interface Project {
   id: string;
@@ -11,6 +12,8 @@ export interface Project {
   files: FileMap;
   messages: ChatMessage[];
   publishes?: FigpackPublish[]; // every figpack publish, oldest first
+  /** What the dashboard is about (missing in projects made before subjects: the whole dandiset). */
+  subject?: Subject;
   dandisetId: string;
   dandisetVersion: string;
   dandisetName?: string;
@@ -21,7 +24,7 @@ export interface Project {
   pendingDesign?: string;
 }
 
-export type ProjectSummary = Pick<Project, "id" | "name" | "createdAt" | "updatedAt" | "dandisetId">;
+export type ProjectSummary = Pick<Project, "id" | "name" | "createdAt" | "updatedAt" | "dandisetId" | "subject">;
 
 const DB_NAME = "figlets-studio";
 const STORE = "projects";
@@ -56,7 +59,7 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
 export async function listProjects(): Promise<ProjectSummary[]> {
   const all = await tx<Project[]>("readonly", (s) => s.getAll());
   return all
-    .map(({ id, name, createdAt, updatedAt, dandisetId }) => ({ id, name, createdAt, updatedAt, dandisetId }))
+    .map(({ id, name, createdAt, updatedAt, dandisetId, subject }) => ({ id, name, createdAt, updatedAt, dandisetId, subject }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -120,4 +123,9 @@ export function saveSettings(s: Settings) {
   } catch {
     /* storage unavailable */
   }
+}
+
+/** A project's subject (projects made before subjects are about the whole dandiset). */
+export function subjectOf(p: Pick<Project, "subject" | "dandisetId" | "dandisetVersion" | "dandisetName">): Subject {
+  return p.subject ?? { kind: "dandiset", dandisetId: p.dandisetId, version: p.dandisetVersion, name: p.dandisetName };
 }

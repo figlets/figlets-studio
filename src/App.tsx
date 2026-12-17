@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { runOpenRouter, transcript, type ChatMessage } from "./lib/agent";
 import { helper, runClaude } from "./lib/helper";
 import { runtime } from "./lib/runtime";
-import { deleteProject, getProject, listProjects, loadSettings, saveProject, saveSettings, type Project, type ProjectSummary, type Settings } from "./lib/storage";
+import { deleteProject, getProject, listProjects, loadSettings, saveProject, saveSettings, subjectOf, type Project, type ProjectSummary, type Settings } from "./lib/storage";
+import { subjectFromConfig, subjectTitle, type Subject } from "./lib/subject";
 import { dashboardFiles } from "./lib/template";
 import { initialPrompt, systemPrompt } from "./lib/prompt";
 import { fetchFigureSource, publishToFigpack, refreshFigure, type FigpackPublish } from "./lib/figpack";
@@ -13,15 +14,6 @@ import PreviewPanel from "./components/PreviewPanel";
 import SettingsModal, { type SettingsFocus } from "./components/SettingsModal";
 import NewDashboardModal from "./components/NewDashboardModal";
 import Splitter, { useStoredSize } from "./components/Splitter";
-
-/** Read the dandiset back out of a project's src/dashboard.config.ts (e.g. after importing from figpack). */
-function dandisetFromFiles(files: Record<string, string>): { dandisetId: string; version: string } {
-  const cfg = files["src/dashboard.config.ts"] ?? "";
-  return {
-    dandisetId: /dandisetId:\s*"(\d{6})"/.exec(cfg)?.[1] ?? "",
-    version: /version:\s*"([^"]+)"/.exec(cfg)?.[1] ?? "draft",
-  };
-}
 
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
@@ -165,8 +157,8 @@ export default function App() {
     const controller = new AbortController();
     abortRef.current = controller;
     const common = {
-      system: systemPrompt({ dandisetId: cur.dandisetId, version: cur.dandisetVersion, dandisetName: cur.dandisetName }),
-      tools: { dandisetId: cur.dandisetId, version: cur.dandisetVersion, vision: claude ? true : modelInfo?.vision },
+      system: systemPrompt(subjectOf(cur)),
+      tools: { dandisetId: cur.dandisetId, version: cur.dandisetVersion, subject: subjectOf(cur), vision: claude ? true : modelInfo?.vision },
       signal: controller.signal,
       onUpdate: (messages: ChatMessage[]) => {
         if (projectRef.current?.id === cur.id) {
@@ -219,21 +211,21 @@ export default function App() {
   const stop = () => abortRef.current?.abort();
 
   // ---- dashboards ----
-  const createDashboard = async (d: { dandisetId: string; version: string; name: string; instructions: string }) => {
+  const createDashboard = async (d: { subject: Subject; instructions: string }) => {
     const now = Date.now();
+    const s = d.subject;
     const p: Project = {
       id: crypto.randomUUID(),
-      name: d.name || `DANDI:${d.dandisetId}`,
+      name: subjectTitle(s),
       createdAt: now,
       updatedAt: now,
-      files: await dashboardFiles({ dandisetId: d.dandisetId, version: d.version }),
+      files: await dashboardFiles(s),
       messages: [],
-      dandisetId: d.dandisetId,
-      dandisetVersion: d.version,
-      dandisetName: d.name,
-      pendingDesign: aiReady
-        ? initialPrompt({ dandisetId: d.dandisetId, version: d.version, dandisetName: d.name, instructions: d.instructions })
-        : undefined,
+      subject: s,
+      dandisetId: s.dandisetId,
+      dandisetVersion: s.version,
+      dandisetName: s.kind === "dandiset" ? s.name : s.dandisetName,
+      pendingDesign: aiReady ? initialPrompt(s, d.instructions) : undefined,
     };
     await saveProject(p);
     await refreshList();
@@ -244,17 +236,18 @@ export default function App() {
   const designNow = () => {
     const cur = projectRef.current;
     if (!cur) return;
-    send(initialPrompt({ dandisetId: cur.dandisetId, version: cur.dandisetVersion, dandisetName: cur.dandisetName }), { auto: true });
+    send(initialPrompt(subjectOf(cur)), { auto: true });
   };
 
   const handleImport = async (url: string) => {
     const { source, figureUrl } = await fetchFigureSource(url);
-    const { dandisetId, version } = dandisetFromFiles(source.files);
-    if (!dandisetId) throw new Error("This figure's source isn't a dandiset dashboard (no src/dashboard.config.ts).");
+    const subject = subjectFromConfig(source.files);
+    if (!subject) throw new Error("This figure's source isn't a Figlets Studio dashboard (no src/dashboard.config.ts).");
+    const { dandisetId, version } = subject;
     const now = Date.now();
     const p: Project = {
       id: crypto.randomUUID(),
-      name: source.name || `DANDI:${dandisetId}`,
+      name: source.name || subjectTitle(subject),
       createdAt: now,
       updatedAt: now,
       files: source.files,
@@ -264,6 +257,7 @@ export default function App() {
           content: `Imported this dashboard from the figpack figure ${figureUrl} (published ${new Date(source.createdAt).toLocaleString()}). Tell me what you'd like to change.`,
         },
       ],
+      subject,
       dandisetId,
       dandisetVersion: version,
     };

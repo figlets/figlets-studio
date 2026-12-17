@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
-import type { ProjectSummary, Settings } from "../lib/storage";
+import { subjectOf, type ProjectSummary, type Settings } from "../lib/storage";
+import { subjectLabel } from "../lib/subject";
 import { helper } from "../lib/helper";
 
 interface Props {
@@ -124,7 +125,7 @@ export default function Sidebar(props: Props) {
               <>
                 <span className="project-text">
                   <span className="project-name">{p.name}</span>
-                  {p.dandisetId && <span className="project-sub">DANDI:{p.dandisetId}</span>}
+                  {p.dandisetId && <span className="project-sub">{subjectLabel(subjectOf({ ...p, dandisetVersion: "" }))}</span>}
                 </span>
                 <button
                   className="icon-btn delete"

@@ -1556,3 +1556,111 @@ body.resizing iframe {
 .tool-body .tool-result {
   margin-top: 0;
 }
+
+/* ---- new dashboard: what it is about ---- */
+.scope-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+@media (max-width: 640px) {
+  .scope-cards {
+    grid-template-columns: 1fr;
+  }
+}
+.picked.small {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+}
+.picked.small code {
+  font-family: var(--mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+.file-picker,
+.object-picker {
+  margin-bottom: 12px;
+}
+.pick-list,
+.object-tree {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 6px;
+}
+.object-tree {
+  padding: 6px 4px;
+  margin-top: 8px;
+}
+.pick-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.pick-row:hover {
+  background: var(--accent-soft);
+}
+.pick-row .muted {
+  white-space: nowrap;
+}
+.pick-row-main {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree {
+  list-style: none;
+  margin: 0;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 4px;
+}
+.tree-row.selected {
+  background: var(--accent-soft);
+}
+.tree-caret,
+.tree-name {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 2px 4px;
+}
+.tree-caret {
+  width: 20px;
+  color: var(--muted);
+}
+.tree-caret:disabled {
+  cursor: default;
+}
+.tree-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+.tree-name:hover code {
+  color: var(--accent);
+}
+.tree-name code {
+  font-family: var(--mono);
+  font-size: 12px;
+}

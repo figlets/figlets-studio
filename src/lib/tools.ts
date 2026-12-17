@@ -3,10 +3,11 @@
 // this tab: on the sandbox (files, shell, preview) or against the DANDI API.
 import { runtime } from "./runtime";
 import { formatSnapshot, interactPreview, screenshotPreview, snapshotPreview, type InteractArgs } from "./preview";
-import { assetMetaText, dandisetInfoText, exploreDandisetText, fmtBytes, listAssetsText, niftiHeaderText, nwbReadText, nwbTreeText, readTextText, zarrInfoText } from "./dandi";
+import { assetMetaText, dandisetInfoText, exploreDandisetText, exploreFileText, fmtBytes, listAssetsText, niftiHeaderText, nwbReadText, nwbTreeText, readTextText, zarrInfoText } from "./dandi";
 import { bakeInPreview } from "./preview";
 import { measurePage } from "./perf";
 import { encodeBaked } from "@figlets/lib1/dandi";
+import type { Subject } from "./subject";
 
 export interface ToolDef {
   name: string;
@@ -73,10 +74,11 @@ export const TOOLS: ToolDef[] = [
     ),
   },
   {
-    name: "explore_dandiset",
+    name: "explore",
     description:
-      "Start here when designing: in one call, the dandiset's metadata, a summary of its files, the structure of a few representative NWB files, " +
-      "its OME-Zarr images and NIfTI headers, and its documentation files (README, dataset_description, participants, a sidecar).",
+      "Start here when designing: everything about this dashboard's subject in one call. For a dandiset: its metadata, a summary of its files, the " +
+      "structure of a few representative NWB files, OME-Zarr images, NIfTI headers and documentation files. For one NWB file: its DANDI metadata, " +
+      "its full structure, the focused object's contents and first values (if any), the session's other files and the dandiset's description.",
     parameters: obj(),
   },
   {
@@ -129,11 +131,11 @@ export const TOOLS: ToolDef[] = [
       "Use it on a few representative files before designing views of their contents.",
     parameters: obj(
       {
-        asset: str("asset_id (preferred) or a path/glob of this dashboard's dandiset"),
+        asset: str("asset_id (preferred) or a path/glob of this dashboard's dandiset; default: this dashboard's file, if it is about one"),
         root: str('Group to start from (default "/"), e.g. "/processing/behavior"'),
         depth: num("Levels below root (default 4)"),
       },
-      ["asset"],
+      [],
     ),
   },
   {
@@ -142,12 +144,12 @@ export const TOOLS: ToolDef[] = [
       "Read a few values of one dataset of an NWB file (plus its attributes), e.g. the first trials' start times, a table column, units' spike_times_index. Keep counts small.",
     parameters: obj(
       {
-        asset: str("asset_id (preferred) or a path/glob of this dashboard's dandiset"),
+        asset: str("asset_id (preferred) or a path/glob of this dashboard's dandiset; default: this dashboard's file, if it is about one"),
         path: str('Dataset path, e.g. "/intervals/trials/start_time"'),
         start: num("First row (default 0)"),
         count: num("Number of rows (default 20, max 500)"),
       },
-      ["asset", "path"],
+      ["path"],
     ),
   },
   {
@@ -182,6 +184,8 @@ function truncate(s: string, max = MAX_TOOL_OUTPUT): string {
 export interface ToolContext {
   dandisetId: string;
   version: string;
+  /** What the dashboard is about (default: the whole dandiset). */
+  subject?: Subject;
   vision?: boolean; // false: the model can't take images, so view_preview returns text only
 }
 
@@ -194,6 +198,13 @@ export interface ToolResult {
 export async function executeTool(name: string, args: Record<string, any>, ctx: ToolContext): Promise<ToolResult> {
   const id = String(args.dandiset_id ?? ctx.dandisetId).replace(/^DANDI:/i, "");
   const version = String(args.version ?? (args.dandiset_id && args.dandiset_id !== ctx.dandisetId ? "draft" : ctx.version));
+  // NWB tools default to the dashboard's own file when it is about one
+  const fileAsset = ctx.subject?.kind === "nwb-file" ? ctx.subject.assetId : undefined;
+  const asset = (): string => {
+    const a = args.asset ?? fileAsset;
+    if (!a) throw new Error("Which file? Pass asset (an asset_id from dandi_list_assets).");
+    return String(a);
+  };
   try {
     switch (name) {
       case "list_files":
@@ -251,18 +262,27 @@ export async function executeTool(name: string, args: Record<string, any>, ctx: 
       case "dandi_asset_info":
         return { result: await assetMetaText(String(args.asset_id)), changed: false };
       case "nwb_tree":
-        return { result: truncate(await nwbTreeText(ctx.dandisetId, ctx.version, String(args.asset), args.root ?? "/", Number(args.depth) || 4), 40_000), changed: false };
+        return { result: truncate(await nwbTreeText(ctx.dandisetId, ctx.version, asset(), args.root ?? "/", Number(args.depth) || 4), 40_000), changed: false };
       case "nwb_read":
         return {
-          result: await nwbReadText(ctx.dandisetId, ctx.version, String(args.asset), String(args.path), Number(args.start) || 0, Number(args.count) || 20),
+          result: await nwbReadText(ctx.dandisetId, ctx.version, asset(), String(args.path), Number(args.start) || 0, Number(args.count) || 20),
           changed: false,
         };
-      case "explore_dandiset":
-        return { result: truncate(await exploreDandisetText(ctx.dandisetId, ctx.version), 60_000), changed: false };
+      case "explore": {
+        const s = ctx.subject;
+        const text =
+          s?.kind === "nwb-file"
+            ? await exploreFileText(s.dandisetId, s.version, s.assetId, s.objectPath ?? "")
+            : await exploreDandisetText(ctx.dandisetId, ctx.version);
+        return { result: truncate(text, 60_000), changed: false };
+      }
       case "bake_data":
         return await bake(String(args.name ?? ""));
       case "measure_performance":
-        return { result: await measurePage({ route: args.route, build: !!args.build, timeoutS: Number(args.timeout_s) || undefined }), changed: false };
+        return {
+          result: await measurePage({ route: args.route, build: !!args.build, timeoutS: Number(args.timeout_s) || undefined, singlePage: ctx.subject?.kind === "nwb-file" }),
+          changed: false,
+        };
       case "zarr_info":
         return { result: await zarrInfoText(ctx.dandisetId, ctx.version, String(args.asset)), changed: false };
       case "nifti_header":

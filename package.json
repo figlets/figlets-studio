@@ -11,7 +11,7 @@
     "helper": "node helper/figlets-studio-helper.mjs"
   },
   "dependencies": {
-    "@figlets/lib1": "https://cdn.jsdelivr.net/gh/figlets/lib1@v0.3.0/releases/figlets-lib1-0.3.0.tgz",
+    "@figlets/lib1": "https://cdn.jsdelivr.net/gh/figlets/lib1@v0.4.0/releases/figlets-lib1-0.4.0.tgz",
     "@webcontainer/api": "^1.6.4",
     "fflate": "^0.8.4",
     "react": "^19.3.1",

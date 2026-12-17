@@ -1,0 +1,11 @@
+/* Page chrome. Panel content styles live with the components (@figlets/lib1/dandi and /volume) or next to each panel. */
+body { margin: 0; min-height: 100vh; }
+.dash { max-width: 1480px; margin: 0 auto; padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 12px; }
+.dash-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 4px 2px 6px; }
+.dash-title { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25; color: var(--fg-text); }
+.dash-sub { display: flex; flex-wrap: wrap; gap: 8px; color: var(--fg-dim); margin-top: 4px; font-size: 12px; }
+.dash-sep { color: var(--fg-line); }
+.dash-crumbs { display: flex; gap: 8px; align-items: center; color: var(--fg-dim); }
+.dash-crumb-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-main { min-width: 0; }
+.dash-footer { color: var(--fg-dim); font-size: 11px; padding-top: 8px; }

@@ -4,6 +4,6 @@ dist
 .claude/settings.local.json
 helper/dist
 public/helper
-template/node_modules
-template/dist
+templates/*/node_modules
+templates/*/dist
 public/dev

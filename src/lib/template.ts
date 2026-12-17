@@ -1,21 +1,25 @@
-// The starting project of every dashboard: the files in template/ (a standalone Vite app you can also
-// run on its own), with the dandiset and the current figlets release filled in.
+// The starting project of a dashboard: one of the folders in templates/ (each a standalone Vite app you can also
+// run on its own), chosen by the dashboard's subject, with the subject and the current figlets release filled in.
+import { configValues, templateOf, type Subject } from "./subject";
 
 export type FileMap = Record<string, string>;
 
 const RAW = import.meta.glob(
-  ["../../template/**/*", "!../../template/node_modules/**", "!../../template/dist/**", "!../../template/package-lock.json"],
+  ["../../templates/*/**/*", "!../../templates/*/node_modules/**", "!../../templates/*/dist/**", "!../../templates/*/package-lock.json"],
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
-const TEMPLATE: FileMap = Object.fromEntries(
-  Object.entries(RAW).map(([path, content]) => [path.replace(/^\.\.\/\.\.\/template\//, ""), content]),
-);
+/** template name → its files (paths relative to the template folder) */
+const TEMPLATES: Record<string, FileMap> = {};
+for (const [path, content] of Object.entries(RAW)) {
+  const m = /^\.\.\/\.\.\/templates\/([^/]+)\/(.+)$/.exec(path);
+  if (m) (TEMPLATES[m[1]] ??= {})[m[2]] = content;
+}
 
 // ---- figlets: not on npm; versions.json names the current release (a jsDelivr URL npm can fetch in a WebContainer) ----
 const FIGLETS_SITE = "https://figlets.github.io/lib1";
-const FIGLETS_FALLBACK = "https://cdn.jsdelivr.net/gh/figlets/lib1@v0.3.0/releases/figlets-lib1-0.3.0.tgz";
-const MIN_FIGLETS = [0, 3, 0];
+const FIGLETS_FALLBACK = "https://cdn.jsdelivr.net/gh/figlets/lib1@v0.4.0/releases/figlets-lib1-0.4.0.tgz";
+const MIN_FIGLETS = [0, 4, 0];
 let figletsUrl: Promise<string> | null = null;
 
 function atLeast(url: string, min: number[]): boolean {
@@ -34,7 +38,7 @@ export function figletsInstallUrl(): Promise<string> {
       fetch(`${FIGLETS_SITE}/versions.json`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : Promise.reject()))
         .then((v: { install?: string }) => v.install || Promise.reject())
-        // The template and the agent rely on lib1 0.3.0 (dandi, volume, baked data): never install an older release.
+        // The templates and the agent rely on lib1 0.4.0 (dandi, volume, baked data, NwbObjectInfo): never install older.
         .then((url) => (atLeast(url, MIN_FIGLETS) ? url : Promise.reject())),
       new Promise<string>((_, reject) => setTimeout(reject, 4000)),
     ]).catch(() => FIGLETS_FALLBACK);
@@ -42,14 +46,16 @@ export function figletsInstallUrl(): Promise<string> {
   return figletsUrl;
 }
 
-export async function dashboardFiles(opts: { dandisetId: string; version: string; title?: string }): Promise<FileMap> {
-  const files = { ...TEMPLATE };
-  files["src/dashboard.config.ts"] = files["src/dashboard.config.ts"]
-    .replace(/dandisetId: "[^"]*"/, `dandisetId: ${JSON.stringify(opts.dandisetId)}`)
-    .replace(/version: "[^"]*"/, `version: ${JSON.stringify(opts.version)}`)
-    .replace(/title: "[^"]*"/, `title: ${JSON.stringify(opts.title ?? "")}`);
+export async function dashboardFiles(subject: Subject): Promise<FileMap> {
+  const name = templateOf(subject);
+  const tpl = TEMPLATES[name];
+  if (!tpl) throw new Error(`No template "${name}"`);
+  const files = { ...tpl };
+  let cfg = files["src/dashboard.config.ts"];
+  for (const [k, v] of Object.entries(configValues(subject))) cfg = cfg.replace(new RegExp(`(\\n\\s*${k}): "[^"]*"`), `$1: ${JSON.stringify(v)}`);
+  files["src/dashboard.config.ts"] = cfg;
   const pkg = JSON.parse(files["package.json"]);
-  pkg.name = `dandiset-${opts.dandisetId}-dashboard`;
+  pkg.name = subject.kind === "dandiset" ? `dandiset-${subject.dandisetId}-dashboard` : `dandiset-${subject.dandisetId}-file-dashboard`;
   pkg.dependencies["@figlets/lib1"] = await figletsInstallUrl();
   files["package.json"] = JSON.stringify(pkg, null, 2) + "\n";
   return files;

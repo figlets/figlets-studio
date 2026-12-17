@@ -25,12 +25,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
-      # The dashboard template must stay a working app on its own.
-      - name: Check the template builds
+      # Every dashboard template must stay a working app on its own.
+      - name: Check the templates build
         run: |
-          npm install --prefix template --no-audit --no-fund
-          npm run typecheck --prefix template
-          npm run build --prefix template
+          for t in templates/*/; do
+            echo "::group::$t"
+            npm install --prefix "$t" --no-audit --no-fund
+            npm run typecheck --prefix "$t"
+            npm run build --prefix "$t"
+            echo "::endgroup::"
+          done
       # The Claude Code helper, bundled and packed into public/helper/ so the site serves it for npx.
       - run: npm ci --prefix helper
       - run: npm run build --prefix helper

@@ -4,16 +4,19 @@ Interactive dashboards for scientific data, designed by an AI agent and refined 
 built from [figlets](https://github.com/figlets/lib1) components. Everything runs in the browser.
 
 This project continues [Dandiset Dashboard](https://github.com/figlets/dandiset-dashboard) (forked with
-its history; that repository is kept as a snapshot). For now it does what Dandiset Dashboard did:
-dashboards for [DANDI](https://dandiarchive.org) dandisets. Next: dashboards about any subject (one session,
-one object or data type in an NWB file, data at any URL…).
+its history; that repository is kept as a snapshot) and widens it from whole dandisets to dashboards about
+any subject.
 
-1. **Pick a dandiset**: search the archive, or paste an id or URL. Optionally say what to focus on.
-2. **The agent designs a starting dashboard.** It reads the dandiset's metadata, lists its files and reads
-   the structure of a few NWB files (remotely, without downloading them), then writes a React app from
-   [figlets](https://github.com/figlets/lib1) components. The app has an overview page for the whole
-   dandiset and a page per file (session). It is built and shown live in an in-browser sandbox
-   ([WebContainers](https://webcontainers.io)).
+1. **Pick what the dashboard is about.** Today, from the [DANDI Archive](https://dandiarchive.org):
+   - **a whole dandiset**: an overview of everything, with a page per file;
+   - **one NWB file**, usually one recording session;
+   - **something in an NWB file**: one table, time series or other object (browse the file to pick it).
+
+   Optionally say what to focus on. (Data at any URL is next.)
+2. **The agent designs a starting dashboard.** It explores the subject (metadata, file structures, the
+   object's values; remotely, without downloading files), then writes a React app from
+   [figlets](https://github.com/figlets/lib1) components. It is built and shown live in an in-browser
+   sandbox ([WebContainers](https://webcontainers.io)).
 3. **Chat to change it**: add panels, change layouts, add views of the data.
 4. **Publish to figpack**: one click builds it and uploads it as a figure on figures.figpack.org (needs a
    figpack API key). The source is embedded too, so "Import from figpack" can open it again later.
@@ -75,12 +78,19 @@ local-network permission prompt. Safari blocks it from https pages: run the buil
 
 ## The dashboards
 
-Each dashboard is a Vite + React + TypeScript app made from [`template/`](template/), a working app on its
-own (`cd template && npm install && npm run dev` shows the starter dashboard for the dandiset in
-`src/dashboard.config.ts`). See [`template/DASHBOARD.md`](template/DASHBOARD.md), which the agent reads too.
+Each dashboard is a Vite + React + TypeScript app made from one of the [`templates/`](templates/), chosen by
+its subject. Each template is a working app on its own (`cd templates/<name> && npm install && npm run dev`
+shows the starter dashboard for the subject in its `src/dashboard.config.ts`), with a `DASHBOARD.md` that the
+agent reads too.
 
-- `src/layout.tsx`: which panels appear on the overview and on a file's page (12-column grid).
-- `src/panels/`, `src/session/`: one component per panel.
+- [`templates/dandiset/`](templates/dandiset/): a whole dandiset. `src/layout.tsx` lists the panels of the
+  overview and of each file's page; `src/panels/`, `src/session/` hold one component per panel.
+- [`templates/nwb-file/`](templates/nwb-file/): one NWB file, optionally focused on one object
+  (`objectPath`). One page; `src/layout.tsx` lists its panels; `src/subject.ts` gives every panel the file.
+
+Subjects are defined in `src/lib/subject.ts` (the kinds, their template, names and labels); the agent's
+instructions for each are in `src/lib/prompt.ts`, and `explore` (in `src/lib/dandi.ts`) gathers what the agent
+needs to start on each kind.
 - The building blocks are in the figlets library: `@figlets/lib1/dandi` (DANDI API client and hooks,
   panel grid, stat tiles, asset table, NWB views, video player, BIDS files, `AssetPreview` for any file)
   and `@figlets/lib1/volume` (OME-Zarr images in an orthogonal slice viewer, NIfTI headers). See
@@ -106,8 +116,8 @@ Published dashboards should show what's on screen within about a second, and des
   browser's Cache Storage.
 - **A faster design loop.** Installed `node_modules` are kept per set of dependencies in IndexedDB (a
   compressed WebContainer snapshot), so reopening a dashboard, or creating another from the same template,
-  is ready in ~3 s instead of running `npm install` (20 s to 2 min). `explore_dandiset` gathers the metadata,
-  file summary, a few NWB structures, images and docs in one call (1–3 s). With OpenRouter, read-only tool
+  is ready in ~3 s instead of running `npm install` (20 s to 2 min). `explore` gathers what the subject needs (for a dandiset:
+  metadata, file summary, a few NWB structures, images and docs) in one call (1–3 s). With OpenRouter, read-only tool
   calls run in parallel.
 
 ## The agent's tools
@@ -116,7 +126,8 @@ Shared by both backends ([`src/lib/tools.ts`](src/lib/tools.ts)):
 
 - Sandbox: `list_files`, `read_file`, `write_file`, `edit_file`, `delete_file`, `run_command`,
   `get_dev_server_logs`, `view_preview` (text outline + screenshot), `interact_preview`.
-- Speed: `explore_dandiset` (everything to start designing, in one call), `bake_data`, `measure_performance`.
+- Speed: `explore` (everything to start designing, for the dashboard's subject, in one call), `bake_data`,
+  `measure_performance`.
 - Data (run in the page): `dandi_dandiset_info`, `dandi_list_assets`, `dandi_asset_info`, `nwb_tree`
   (an NWB file's structure via figlets' `RemoteH5`), `nwb_read` (a few values of a dataset), `zarr_info`
   (an OME-Zarr image's pyramid, axes, channels and intensities), `nifti_header`, `dandi_read_text`
@@ -147,7 +158,8 @@ For the helper from a clone: `cd helper && npm install && node figlets-studio-he
 | WebContainer: boot, install, dev server, files, shell | `src/lib/runtime.ts` (from App Builder) |
 | Preview probe: outline, screenshot, interactions | `src/lib/preview.ts`, `src/lib/preview-probe.js` (from App Builder) |
 | figpack publish and import | `src/lib/figpack.ts` (from App Builder) |
-| Starting project of each dashboard | `template/`, embedded by `src/lib/template.ts` |
+| What a dashboard is about (kinds, templates, names) | `src/lib/subject.ts` |
+| Starting projects of the dashboards | `templates/<name>/`, embedded by `src/lib/template.ts` |
 
 ## Deploying
 

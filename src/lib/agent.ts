@@ -29,7 +29,7 @@ const MAX_STEPS = 60;
 
 /** Tools that only read, so several can run at once. */
 const READ_ONLY = new Set([
-  "list_files", "read_file", "get_dev_server_logs", "explore_dandiset", "dandi_dandiset_info", "dandi_list_assets",
+  "list_files", "read_file", "get_dev_server_logs", "explore", "dandi_dandiset_info", "dandi_list_assets",
   "dandi_asset_info", "nwb_tree", "nwb_read", "zarr_info", "nifti_header", "dandi_read_text",
 ]);
 

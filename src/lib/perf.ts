@@ -14,7 +14,7 @@ export const BUDGETS = {
 
 const sec = (ms: number | null) => (ms == null ? "–" : `${(ms / 1000).toFixed(2)} s`);
 
-export async function measurePage(opts: { route?: string; build?: boolean; timeoutS?: number }): Promise<string> {
+export async function measurePage(opts: { route?: string; build?: boolean; timeoutS?: number; singlePage?: boolean }): Promise<string> {
   const route = (opts.route ?? "#/").replace(/^\/?/, "");
   const before = previewFrameUrl();
   let base: string | null;
@@ -34,11 +34,12 @@ export async function measurePage(opts: { route?: string; build?: boolean; timeo
     // put the preview back where it was (the dev server)
     if (before && opts.build) navigatePreview(before).catch(() => {});
   }
-  return formatReport(r, { build: !!opts.build, route });
+  return formatReport(r, { build: !!opts.build, route, singlePage: !!opts.singlePage });
 }
 
-function formatReport(r: PerfReport, o: { build: boolean; route: string }): string {
-  const isOverview = /^#?\/?$/.test(o.route);
+function formatReport(r: PerfReport, o: { build: boolean; route: string; singlePage: boolean }): string {
+  // A dashboard about one file has one page, which opens an NWB file: it gets the file page's budget.
+  const isOverview = !o.singlePage && /^#?\/?$/.test(o.route);
   const target = isOverview ? BUDGETS.overviewReadyMs : BUDGETS.pageReadyMs;
   const tracked = r.panels.some((p) => p.state !== "unknown");
   const onScreen = r.panels.filter((p) => p.onScreen);

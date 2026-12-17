@@ -85,7 +85,7 @@ export async function dandisetInfoText(id: string, version: string): Promise<str
   return lines.filter((l) => l && !/: $/.test(l)).join("\n");
 }
 
-type Asset = { asset_id: string; path: string; size: number };
+export type Asset = { asset_id: string; path: string; size: number };
 
 const assetCache = new Map<string, Promise<{ total: number; assets: Asset[] }>>();
 function listAssets(id: string, version: string, glob: string | undefined, max: number) {
@@ -181,7 +181,7 @@ function openNwb(assetId: string): Promise<RemoteH5> {
       if (m.path && !m.path.endsWith(".nwb")) throw new Error(`${m.path} is not an HDF5 NWB file.`);
       const url = (m.contentUrl ?? []).find((u) => u.includes("s3.amazonaws.com")) ?? m.contentUrl?.[0];
       if (!url) throw new Error("The asset has no download URL.");
-      const h5 = new RemoteH5(url, m.contentSize ?? 0, 2);
+      const h5 = new RemoteH5(url, m.contentSize ?? 0, 4); // 4 workers: exploration reads many small things at once
       await h5.opened;
       return h5;
     })();
@@ -231,13 +231,15 @@ export async function nwbTreeText(dandisetId: string, version: string, ref: stri
     const indent = "  ".repeat(level);
     const limit = isTable ? 80 : MAX_CHILDREN;
     const shown = keys.length > limit ? keys.slice(0, SHOWN) : keys;
-    for (const k of shown) {
+    // this level's metadata all at once (the workers run them in parallel), then walk in order
+    const infos = await Promise.all(shown.map((k) => h5.info(path === "/" ? `/${k}` : `${path}/${k}`).catch(() => null)));
+    for (const [ki, k] of shown.entries()) {
       if (count >= maxNodes) {
         out.push(`${indent}… (stopped after ${maxNodes} entries; call again with a deeper root)`);
         return;
       }
       const p = path === "/" ? `/${k}` : `${path}/${k}`;
-      const info = await h5.info(p).catch(() => null);
+      const info = infos[ki];
       count++;
       const a = (info?.attrs ?? {}) as Record<string, unknown>;
       const desc = typeof a.description === "string" && a.description && a.description !== "no description" ? ` "${attrText(a.description)}"` : "";
@@ -410,4 +412,97 @@ export async function exploreDandisetText(id: string, version: string): Promise<
     parts.length ? "## Representative files (look at more with nwb_tree / zarr_info / dandi_read_text as needed)" : "",
     ...parts,
   ].join("\n");
+}
+
+/**
+ * Everything to start designing a dashboard about one NWB file, in one call: its DANDI metadata, its full
+ * structure, the focused object's contents and first values (if any), the other files of its session (videos…)
+ * and the dandiset's description.
+ */
+export async function exploreFileText(id: string, version: string, assetId: string, objectPath: string): Promise<string> {
+  const meta = await get<{ path?: string; contentSize?: number }>(`/assets/${assetId}/`);
+  const path = meta.path ?? assetId;
+  const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+  const ses = /ses-([^_/.]+)/.exec(path)?.[1];
+  const section = async (label: string, p: Promise<string>, max = 8000) => {
+    try {
+      const t = await p;
+      return `### ${label}\n${t.length > max ? t.slice(0, max) + "\n…(truncated)" : t}`;
+    } catch (e) {
+      return `### ${label}\n(failed: ${(e as Error)?.message ?? e})`;
+    }
+  };
+  const objectPreview = async (): Promise<string> => {
+    const h5 = await openNwb(assetId);
+    const info = await h5.info(objectPath);
+    if (!info) return `${objectPath} is not in this file.`;
+    if (info.kind === "dataset") return nwbReadText(id, version, assetId, objectPath, 0, 10);
+    const keys = await h5.keys(objectPath);
+    const parts = (
+      await Promise.all(
+        keys.slice(0, 14).map(async (k) => {
+          const p = `${objectPath.replace(/\/$/, "")}/${k}`;
+          const i = await h5.info(p).catch(() => null);
+          return i?.kind === "dataset" ? nwbReadText(id, version, assetId, p, 0, 5).catch((e) => `${p}: ${(e as Error).message}`) : "";
+        }),
+      )
+    ).filter(Boolean);
+    if (keys.length > 14) parts.push(`… ${keys.length - 14} more members`);
+    return parts.join("\n\n") || "(no datasets directly inside; see its structure above)";
+  };
+  const siblings = async (): Promise<string> => {
+    if (!dir) return "(the file is at the top level of the dandiset)";
+    const { assets } = await listAssets(id, version, `${dir}/*`, 500);
+    const same = ses ? assets.filter((a) => a.path.includes(`ses-${ses}`)) : assets;
+    const shown = (same.length ? same : assets).filter((a) => a.path !== path).slice(0, 30);
+    return shown.length
+      ? shown.map((a) => `${a.asset_id}  ${fmtBytes(a.size)}  ${a.path}`).join("\n")
+      : "(no other files in this session)";
+  };
+  const parts = await Promise.all([
+    section("This file (DANDI metadata)", assetMetaText(assetId), 5000),
+    section(`Structure of ${path}`, nwbTreeText(id, version, assetId, "/", 4, 350), 16000),
+    ...(objectPath
+      ? [
+          section(`The focused object: ${objectPath}`, nwbTreeText(id, version, assetId, objectPath, 3, 200), 8000),
+          section(`First values in ${objectPath}`, objectPreview(), 10000),
+        ]
+      : []),
+    section(ses ? `Other files of session ${ses}` : `Other files in ${dir}/`, siblings(), 4000),
+    section(`The dandiset (DANDI:${id})`, dandisetInfoText(id, version), 3000),
+  ]);
+  return [`## ${path} (${fmtBytes(meta.contentSize ?? NaN)})${objectPath ? `, focused on ${objectPath}` : ""}`, ...parts].join("\n\n");
+}
+
+// ---- for the new-dashboard dialog ----
+
+/** The NWB files of a dandiset version (up to `max`), for picking one. */
+export async function listNwbFiles(id: string, version: string, max = 5000): Promise<{ total: number; files: Asset[] }> {
+  const { total, assets } = await listAssets(id, version, "*.nwb", max);
+  return { total, files: assets };
+}
+
+export type NwbChild = { name: string; path: string; kind: string; type?: string; shape?: number[]; dtype?: string; description?: string; hasChildren: boolean };
+
+/** The members of one group of an NWB file, with their neurodata types and shapes. */
+export async function nwbChildrenOf(assetId: string, path: string): Promise<NwbChild[]> {
+  const h5 = await openNwb(assetId);
+  const keys = await h5.keys(path);
+  return Promise.all(
+    keys.map(async (k) => {
+      const p = path === "/" ? `/${k}` : `${path.replace(/\/$/, "")}/${k}`;
+      const info = await h5.info(p).catch(() => null);
+      const a = (info?.attrs ?? {}) as Record<string, unknown>;
+      return {
+        name: k,
+        path: p,
+        kind: info?.kind ?? "group",
+        type: typeof a.neurodata_type === "string" ? a.neurodata_type : undefined,
+        shape: info?.shape,
+        dtype: info?.dtype,
+        description: typeof a.description === "string" && a.description !== "no description" ? a.description : undefined,
+        hasChildren: (info?.kind ?? "group") === "group",
+      };
+    }),
+  );
 }

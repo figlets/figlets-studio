@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ChatMessage, ContentPart, ToolCall } from "../lib/agent";
-import type { Project } from "../lib/storage";
+import { subjectOf, type Project } from "../lib/storage";
 
 interface Props {
   project: Project | null;
@@ -17,18 +17,36 @@ interface Props {
   onDesign: () => void;
 }
 
-const SUGGESTIONS = [
-  "Add a panel with the number of sessions per subject",
-  "Make the files table show only NWB files, grouped by subject",
-  "On a file's page, show the trials table and a timeline of trial events",
-  "Use a lighter, more compact layout for the overview",
-];
+/** Starting points for the chat, by what the dashboard is about. */
+const SUGGESTIONS: Record<"dandiset" | "file" | "object", string[]> = {
+  dandiset: [
+    "Add a panel with the number of sessions per subject",
+    "Make the files table show only NWB files, grouped by subject",
+    "On a file's page, show the trials table and a timeline of trial events",
+    "Use a lighter, more compact layout for the overview",
+  ],
+  file: [
+    "Summarise the session at the top: duration, trials, units",
+    "Show the trials on a timeline with the behavioural events",
+    "Add the units table, with each unit's raster around the stimulus",
+    "Plot the behavioural signals over the whole session",
+  ],
+  object: [
+    "Explain in plain words what this object holds",
+    "Show its contents as a sortable, filterable table",
+    "Add distributions of its main values",
+    "Plot it over time, with zoom",
+  ],
+};
 
 export default function Chat(props: Props) {
   const { project, running, canSend, aiReady, aiLabel } = props;
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const messages = project?.messages ?? [];
+  const subject = project ? subjectOf(project) : null;
+  const scope = !subject || subject.kind === "dandiset" ? "dandiset" : subject.objectPath ? "object" : "file";
+  const what = scope === "dandiset" ? "dandiset" : scope === "file" ? "file" : "object";
 
   const results = useMemo(() => {
     const map = new Map<string, string>();
@@ -90,18 +108,18 @@ export default function Chat(props: Props) {
         {project && messages.length === 0 && (
           <div className="chat-empty">
             <h2>Starter dashboard</h2>
-            <p>This dashboard has the generic starter panels. Ask the agent to design one for this dandiset, or describe a change.</p>
+            <p>This dashboard has the generic starter panels. Ask the agent to design one for this {what}, or describe a change.</p>
             {!aiReady ? (
               <button className="btn btn-primary" onClick={props.onOpenSettings}>
                 Set up AI to start
               </button>
             ) : (
               <button className="btn btn-primary" onClick={props.onDesign} disabled={!canSend || running}>
-                Design a dashboard for this dandiset
+                Design a dashboard for this {what}
               </button>
             )}
             <div className="suggestions">
-              {SUGGESTIONS.map((s) => (
+              {SUGGESTIONS[scope].map((s) => (
                 <button key={s} className="suggestion" onClick={() => setInput(s)}>
                   {s}
                 </button>
@@ -194,7 +212,7 @@ const TOOL_LABELS: Record<string, string> = {
   zarr_info: "Read OME-Zarr image",
   nifti_header: "Read NIfTI header",
   dandi_read_text: "Read",
-  explore_dandiset: "Explored the dandiset",
+  explore: "Explored the data",
   bake_data: "Baked",
   measure_performance: "Measured page speed",
 };
