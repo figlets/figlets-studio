@@ -78,7 +78,7 @@ Helper options (flags or environment variables):
 | Flag | Env var | Default |
 | --- | --- | --- |
 | `--port N` | `FIGLETS_STUDIO_HELPER_PORT` | 51755; if taken, the next free port up to 51764, then any free port |
-| `--token SECRET` | `FIGLETS_STUDIO_HELPER_TOKEN` | random per run (fix it to keep one pairing code) |
+| `--token SECRET` | `FIGLETS_STUDIO_HELPER_TOKEN` | random per run (fix it to keep one pairing code; it must start with a letter) |
 | `--allow-origin URL` | `FIGLETS_STUDIO_ORIGINS` (comma-separated) | extra page origins, e.g. a self-hosted copy |
 | `--claude PATH` | `FIGLETS_STUDIO_CLAUDE` | `claude` on your PATH |
 | `--use-api-key` | | removes `ANTHROPIC_API_KEY` from the CLI's environment unless set |

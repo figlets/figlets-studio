@@ -1,5 +1,5 @@
 // The Claude Code backend. The user runs the local helper (helper/figlets-studio-helper.mjs), which
-// prints a pairing code ("<port>-<secret>"). This page connects to ws://127.0.0.1:<port>, proves it knows
+// prints a pairing code ("<port><secret>", e.g. 51755kfxprqmtwhy). This page connects to ws://127.0.0.1:<port>, proves it knows
 // the secret, and then starts agent turns: the helper runs the user's own `claude` CLI headless with only
 // our tools (served to it over MCP), streams its events here, and relays each tool call for us to run.
 import { closeOpenToolCalls, noteError, type AssistantMeta, type ChatMessage, type ToolCall } from "./agent";
@@ -18,7 +18,9 @@ export interface HelperState {
 
 const STORAGE_KEY = "figlets-studio:helper-code";
 const PROTOCOL = 1; // PROTOCOL in helper/figlets-studio-helper.mjs
-const CODE_RE = /^\s*(\d{4,5})-([a-z0-9]{6,64})\s*$/i;
+// "<port><secret>": the secret starts with a letter, so the port is the leading digits. Helpers before 0.2.0
+// printed "<port>-<secret>" (a secret that may start with a digit): still accepted.
+const CODE_RE = /^\s*(\d{4,5})(?:-([a-z0-9]{6,64})|([a-z][a-z0-9]{5,63}))\s*$/i;
 const RETRY_FOR_MS = 60_000;
 
 // Built by helper/build.mjs and served with the GitHub Pages site: npx runs it with nothing to install.
@@ -29,7 +31,7 @@ export function parsePairingCode(code: string): { port: number; secret: string }
   const m = CODE_RE.exec(code);
   if (!m) return null;
   const port = Number(m[1]);
-  return port >= 1024 && port <= 65535 ? { port, secret: m[2] } : null;
+  return port >= 1024 && port <= 65535 ? { port, secret: m[2] ?? m[3] } : null;
 }
 
 type Listener = (msg: any) => void;
@@ -88,7 +90,7 @@ class HelperClient {
   connect(code: string, quiet = false) {
     const parsed = parsePairingCode(code);
     if (!parsed) {
-      this.set({ status: "error", message: "That doesn't look like a pairing code (it looks like 51755-abc123…)." });
+      this.set({ status: "error", message: "That doesn't look like a pairing code (it looks like 51755kfxprqmtwhy)." });
       return;
     }
     this.wanted = true;

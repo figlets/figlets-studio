@@ -20,7 +20,7 @@
 // Options (flags or environment variables):
 //   --port <n>            FIGLETS_STUDIO_HELPER_PORT    first port to try (default 51755; tries the next 9 too)
 //   --allow-origin <url>  FIGLETS_STUDIO_ORIGINS        extra allowed page origins (comma-separated in the env var)
-//   --token <secret>      FIGLETS_STUDIO_HELPER_TOKEN   fixed pairing secret, so the code survives restarts
+//   --token <secret>      FIGLETS_STUDIO_HELPER_TOKEN   fixed pairing secret (starts with a letter), so the code survives restarts
 //   --claude <path>       FIGLETS_STUDIO_CLAUDE         the claude executable (default: "claude" on PATH)
 //   --use-api-key                                           keep ANTHROPIC_API_KEY if set (default: removed, so
 //                                                           your subscription login is used)
@@ -89,9 +89,11 @@ const allowedOrigins = new Set(
 );
 
 const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes
-const randomSecret = (n) => Array.from(randomBytes(n), (b) => alphabet[b % alphabet.length]).join("");
-const secret = (args.token ?? process.env.FIGLETS_STUDIO_HELPER_TOKEN ?? "").trim() || randomSecret(10);
-if (!/^[a-z0-9]{6,64}$/i.test(secret)) fail("The token must be 6-64 letters or digits");
+const randomSecret = (n, chars = alphabet) => Array.from(randomBytes(n), (b) => chars[b % chars.length]).join("");
+// The pairing code is the port's digits followed by the secret, with no separator, so a double-click in a
+// terminal selects all of it. The secret starts with a letter, which marks where the port ends.
+const secret = (args.token ?? process.env.FIGLETS_STUDIO_HELPER_TOKEN ?? "").trim() || randomSecret(12, "abcdefghjkmnpqrstuvwxyz");
+if (!/^[a-z][a-z0-9]{5,63}$/i.test(secret)) fail("The token must start with a letter and be 6-64 letters or digits");
 const mcpSecret = randomSecret(24); // path of the MCP endpoint; only the claude processes we start know it
 
 // Claude runs in an empty working directory of its own (its sessions are stored under it, so --resume works).
@@ -387,7 +389,7 @@ const wss = new WebSocketServer({
 });
 wss.on("connection", onConnection);
 
-const code = `${port}-${secret}`;
+const code = `${port}${secret}`;
 const v = await checkClaude();
 process.stdout.write(
   `\nFiglets Studio helper ${VERSION}\n` +
