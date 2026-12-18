@@ -173,6 +173,17 @@ async function resolveAsset(dandisetId: string, version: string, ref: string): P
   return assets[0].asset_id;
 }
 
+/** A file in a dandiset by asset id, exact path or glob (the first match). */
+export async function findAsset(dandisetId: string, version: string, ref: string): Promise<Asset> {
+  if (/^[0-9a-f-]{36}$/i.test(ref)) {
+    const m = await get<{ path?: string; contentSize?: number }>(`/assets/${ref}/`);
+    return { asset_id: ref, path: m.path ?? ref, size: m.contentSize ?? 0 };
+  }
+  const { assets } = await listAssets(dandisetId, version, ref, 2);
+  if (!assets.length) throw new Error(`No file in DANDI:${dandisetId} matches "${ref}". Use dandi_list_assets to find its path or asset_id.`);
+  return assets[0];
+}
+
 function openNwb(assetId: string): Promise<RemoteH5> {
   let p = files.get(assetId);
   if (!p) {

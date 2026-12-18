@@ -14,6 +14,8 @@ export interface HelperState {
   version: string; // helper version
   claudeVersion: string | null; // `claude --version`, or null if the helper couldn't run it
   mismatch: boolean;
+  /** The MCP endpoint for the user's own Claude Code sessions ("" for helpers before 0.3.0). */
+  extUrl: string;
 }
 
 const STORAGE_KEY = "figlets-studio:helper-code";
@@ -44,7 +46,7 @@ class HelperClient {
   private retryUntil = 0;
   private wanted = false;
 
-  state: HelperState = { status: "off", message: "", code: "", version: "", claudeVersion: null, mismatch: false };
+  state: HelperState = { status: "off", message: "", code: "", version: "", claudeVersion: null, mismatch: false, extUrl: "" };
 
   constructor() {
     try {
@@ -133,6 +135,7 @@ class HelperClient {
           version: String(msg.version ?? ""),
           claudeVersion: msg.claudeVersion ?? null,
           mismatch,
+          extUrl: typeof msg.extUrl === "string" ? msg.extUrl : "",
           message: mismatch
             ? p < PROTOCOL
               ? "Connected, but the helper is older than this page. Stop it and start it again with the command below."
@@ -141,6 +144,7 @@ class HelperClient {
               ? `Connected. Using ${msg.claudeVersion}${msg.useApiKey ? "" : " with your Claude login"}.`
               : `Connected, but the helper couldn't run "${msg.claude ?? "claude"}". Install Claude Code and log in, then restart the helper.`,
         });
+        this.messageListeners.forEach((fn) => fn({ type: "connected" }));
       } else if (msg.type === "rejected") {
         rejected = msg.reason ?? "Rejected by the helper.";
       } else if (welcomed) {
@@ -187,7 +191,7 @@ class HelperClient {
     } catch {
       /* storage unavailable */
     }
-    this.set({ status: "off", message: "", code: "", version: "", claudeVersion: null, mismatch: false });
+    this.set({ status: "off", message: "", code: "", version: "", claudeVersion: null, mismatch: false, extUrl: "" });
   }
 
   private closeSocket() {

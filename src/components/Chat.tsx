@@ -6,6 +6,8 @@ import { splitNextSteps } from "../lib/nextSteps";
 interface Props {
   project: Project | null;
   running: boolean;
+  /** A Claude Code session outside the browser is running a tool here (remote.ts). */
+  remoteBusy: boolean;
   canSend: boolean;
   aiReady: boolean;
   /** e.g. "Claude Code · sonnet" or "Claude Haiku 4.5 · $1.00 / $5.00" */
@@ -41,7 +43,7 @@ const SUGGESTIONS: Record<"dandiset" | "file" | "object", string[]> = {
 };
 
 export default function Chat(props: Props) {
-  const { project, running, canSend, aiReady, aiLabel } = props;
+  const { project, running, remoteBusy, canSend, aiReady, aiLabel } = props;
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const messages = project?.messages ?? [];
@@ -54,6 +56,10 @@ export default function Chat(props: Props) {
     for (const m of messages) if (m.role === "tool") map.set(m.tool_call_id, m.content);
     return map;
   }, [messages]);
+
+  // The latest group of calls from a Claude Code session outside the browser (its pending calls show as running).
+  let lastOutside = messages.length - 1;
+  while (lastOutside >= 0 && !(messages[lastOutside].role === "assistant" && (messages[lastOutside] as { _meta?: { backend?: string } })._meta?.backend === "external")) lastOutside--;
 
   const totalCost = messages.reduce((sum, m) => sum + (m.role === "assistant" ? m._meta?.cost ?? 0 : 0), 0);
 
@@ -138,11 +144,12 @@ export default function Chat(props: Props) {
             key={i}
             message={m}
             results={results}
-            live={running && i === messages.length - 1}
+            live={(running && i === messages.length - 1) || (remoteBusy && i === lastOutside)}
             onPick={running || !canSend ? undefined : pick}
           />
         ))}
         {running && messages[messages.length - 1]?.role !== "assistant" && <div className="thinking">Working…</div>}
+        {remoteBusy && !running && <div className="thinking">Claude Code (outside the browser) is working…</div>}
       </div>
 
       <footer className="composer">
@@ -195,8 +202,10 @@ function MessageView({ message, results, live, onPick }: MessageProps) {
   const { content, tool_calls, _meta } = message;
   // While the reply streams in, its list may be half-written: show it as text until it is done.
   const { body, steps, after } = content && !live ? splitNextSteps(content) : { body: content, steps: [], after: "" };
+  const outside = _meta?.backend === "external";
   return (
-    <div className="msg assistant">
+    <div className={"msg assistant" + (outside ? " outside" : "")}>
+      {outside && <div className="msg-source">Claude Code · outside the browser</div>}
       {body && <div className="msg-text">{renderMarkdown(body)}</div>}
       {steps.length > 0 && (
         <div className="next-steps">
@@ -254,6 +263,7 @@ const TOOL_LABELS: Record<string, string> = {
   explore: "Explored the data",
   bake_data: "Baked",
   measure_performance: "Measured page speed",
+  publish: "Published to figpack",
 };
 
 /** A screenshot the agent took of the preview (added automatically after view_preview). */

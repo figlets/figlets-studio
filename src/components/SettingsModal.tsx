@@ -258,6 +258,8 @@ function ClaudeCodeSettings({ settings, onChange }: { settings: Settings; onChan
   };
   const connected = link.status === "connected";
   const ok = connected && !!link.claudeVersion && !link.mismatch;
+  const mcpAdd = link.extUrl ? `claude mcp add --scope user --transport http figlets-studio ${link.extUrl}` : "";
+  const [copiedMcp, setCopiedMcp] = useState(false);
 
   return (
     <>
@@ -308,6 +310,35 @@ function ClaudeCodeSettings({ settings, onChange }: { settings: Settings; onChan
             {tried && link.status === "error" && <div className="field-error">{link.message}</div>}
           </li>
         </ol>
+      )}
+      {connected && (
+        <div className="field">
+          <div className="field-label">Also from your own Claude Code sessions (optional)</div>
+          {mcpAdd ? (
+            <>
+              <div className="cmd-box">
+                <code>{mcpAdd}</code>
+                <button
+                  className="btn btn-small"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(mcpAdd);
+                    setCopiedMcp(true);
+                    setTimeout(() => setCopiedMcp(false), 1500);
+                  }}
+                >
+                  {copiedMcp ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <div className="field-hint">
+                Run this once in a terminal. Then any <code>claude</code> session can work on the dashboard open in this
+                tab (or open and create dashboards here): ask it to, e.g. "use figlets-studio to add a raster panel".
+                Its changes show up here live, and in this chat.
+              </div>
+            </>
+          ) : (
+            <div className="field-hint">This helper is too old for it: stop it and start it again with the command above.</div>
+          )}
+        </div>
       )}
       <div className="field">
         <div className="field-label">Model</div>

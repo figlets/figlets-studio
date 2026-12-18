@@ -10,7 +10,7 @@ export interface ToolCall {
 
 export interface AssistantMeta {
   model?: string;
-  backend?: "openrouter" | "claude-code";
+  backend?: "openrouter" | "claude-code" | "external"; // external: a Claude Code session outside the browser (remote.ts)
   cost?: number;
   error?: string;
   msgId?: string; // Claude Code: the API message id this turn came from

@@ -547,6 +547,14 @@ body.resizing iframe {
   flex-direction: column;
   gap: 4px;
 }
+.msg.assistant.outside {
+  border-left: 2px solid var(--accent-soft);
+  padding-left: 8px;
+}
+.msg-source {
+  font-size: 11px;
+  color: var(--muted);
+}
 .msg-text p,
 .msg-text ul {
   margin: 0 0 8px;
@@ -1480,6 +1488,16 @@ body.resizing iframe {
 .field-links .link-btn {
   color: var(--accent);
   font-size: 13px;
+}
+.field-hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.field-hint code {
+  background: var(--code-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
 }
 .field-error {
   margin-top: 6px;

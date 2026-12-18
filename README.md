@@ -86,6 +86,32 @@ Helper options (flags or environment variables):
 Browsers: Chrome and Firefox allow `https://figlets.github.io` to open `ws://127.0.0.1` after a one-time
 local-network permission prompt. Safari blocks it from https pages: run the builder locally instead.
 
+### Optional: work on a dashboard from your own Claude Code sessions
+
+With the helper running and the tab connected, any `claude` session you start yourself (in a terminal, an
+editor, the desktop app) can work on the dashboard open in the tab. Add the helper's second MCP endpoint
+once; the helper prints the command, and Settings → AI shows it with a Copy button:
+
+```bash
+claude mcp add --scope user --transport http figlets-studio http://127.0.0.1:51755/ext/<token>
+```
+
+Then ask, e.g., "use figlets-studio to add a raster of each unit to the file page". The session gets the
+in-page agent's tools (files, shell, preview, DANDI data) plus `status`, `list_dashboards`,
+`open_dashboard`, `create_dashboard`, `get_guide` (the in-page agent's instructions for this dashboard),
+`get_chat`, `post_message` and `publish`. The tab runs each call, so changes show up live in its preview,
+and the calls appear in its chat (marked "Claude Code · outside the browser"). While the tab's own agent is
+working, outside calls can only read. The in-page chat sees what outside sessions did as context for its
+next turn.
+
+```
+claude (yours) ──MCP: http://127.0.0.1:<port>/ext/<token>──▶ helper ──ws──▶ tab (runs the call)
+```
+
+The token is created once and kept in `~/.figlets-studio-helper/ext-token`, so the command stays valid
+across restarts (as long as the port is the same; delete the file to revoke it). Like the other endpoint,
+it refuses browser requests. Only one tab is connected at a time: the last one paired.
+
 ## The dashboards
 
 Each dashboard is a Vite + React + TypeScript app made from one of the [`templates/`](templates/), chosen by
@@ -152,6 +178,7 @@ npm run dev        # http://localhost:5337
 
 For the helper from a clone: `cd helper && npm install && node figlets-studio-helper.mjs`.
 `node helper/test-client.mjs` starts the helper and runs one toy turn on Claude Code, without the page.
+`node helper/test-ext.mjs <ext url> [tool] [json args]` calls the outside-sessions endpoint like `claude` would.
 
 ## How it works
 
@@ -165,6 +192,7 @@ For the helper from a clone: `cd helper && npm install && node figlets-studio-he
 | OpenRouter agent loop | `src/lib/agent.ts` |
 | Claude Code: helper connection, stream-json → chat | `src/lib/helper.ts` |
 | Claude Code helper (local) | `helper/figlets-studio-helper.mjs` |
+| Your own Claude Code sessions working on the open dashboard | `src/lib/remote.ts` |
 | WebContainer: boot, install, dev server, files, shell | `src/lib/runtime.ts` (from App Builder) |
 | Preview probe: outline, screenshot, interactions | `src/lib/preview.ts`, `src/lib/preview-probe.js` (from App Builder) |
 | figpack publish and import | `src/lib/figpack.ts` (from App Builder) |

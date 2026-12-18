@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Figlets Studio helper: lets the Figlets Studio web page run its agent on your own,
 // locally installed Claude Code (your Claude subscription), instead of an OpenRouter key.
+// It also lets Claude Code sessions you run yourself (in a terminal) work on the dashboard open in the tab.
 //
 //   browser tab ──ws://127.0.0.1:<port>──▶ this process ──spawns──▶ claude -p (your login)
 //        ▲                                     │ ▲
@@ -12,9 +13,15 @@
 // so Claude cannot read or change anything on this computer. Its only tools are the page's, served
 // here over MCP; each call is relayed to the tab, which runs it in its in-browser sandbox.
 //
+// Your own Claude Code sessions (optional): `claude mcp add` the endpoint printed at startup,
+// http://127.0.0.1:<port>/ext/<token>. Its tools (the same ones, plus opening, creating and publishing
+// dashboards) are run by the paired tab on the dashboard open there. The token is kept in
+// ~/.figlets-studio-helper/ext-token, so the command stays valid across restarts.
+//
 // Security: we listen on 127.0.0.1 only; WebSocket connections must come from an allowed page
-// origin and present the pairing code; the MCP endpoint is at a random per-process path and refuses
-// browser requests (any Origin header). Your Claude credentials are never read or forwarded: the
+// origin and present the pairing code; the MCP endpoints are at secret paths (a random per-process one for
+// the claude processes we start, the stored ext token for your own sessions) and refuse browser requests
+// (any Origin header). Your Claude credentials are never read or forwarded: the
 // claude CLI uses its own stored login.
 //
 // Options (flags or environment variables):
@@ -26,7 +33,7 @@
 //                                                           your subscription login is used)
 import { spawn, execFile } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -97,8 +104,27 @@ if (!/^[a-z][a-z0-9]{5,63}$/i.test(secret)) fail("The token must start with a le
 const mcpSecret = randomSecret(24); // path of the MCP endpoint; only the claude processes we start know it
 
 // Claude runs in an empty working directory of its own (its sessions are stored under it, so --resume works).
-const WORKDIR = join(homedir(), ".figlets-studio-helper", "work");
+const HOME_DIR = join(homedir(), ".figlets-studio-helper");
+const WORKDIR = join(HOME_DIR, "work");
 mkdirSync(WORKDIR, { recursive: true });
+
+// The path of the endpoint for the user's own Claude Code sessions: created once and kept, so the
+// `claude mcp add` command stays valid. Delete the file to revoke it (a new one is made at the next start).
+const EXT_TOKEN_FILE = join(HOME_DIR, "ext-token");
+const extToken = (() => {
+  try {
+    const t = readFileSync(EXT_TOKEN_FILE, "utf8").trim();
+    if (/^[a-z0-9]{16,64}$/.test(t)) return t;
+  } catch {
+    /* first start */
+  }
+  const t = randomSecret(24);
+  writeFileSync(EXT_TOKEN_FILE, t + "\n", { mode: 0o600 });
+  return t;
+})();
+// The tools the tab offers to your own sessions, as it last announced them (cached so that a session started
+// before the tab connects still gets the full list).
+const EXT_TOOLS_FILE = join(HOME_DIR, "ext-tools.json");
 
 const log = (msg) => process.stderr.write(`[helper] ${msg}\n`);
 
@@ -125,6 +151,16 @@ function checkClaude() {
 let page = null; // the paired WebSocket
 let run = null; // { id, proc, tools, pending: Map<callId, resolve> }
 let nextCallId = 1;
+// Your own sessions: the tools the tab announced (null: this tab doesn't take outside calls) and calls in flight.
+let extTools = null;
+const extPending = new Map(); // callId -> resolve
+let extCached = null;
+try {
+  extCached = JSON.parse(readFileSync(EXT_TOOLS_FILE, "utf8"));
+} catch {
+  /* none yet */
+}
+const errorResult = (text) => ({ content: [{ type: "text", text }], isError: true });
 
 function send(ws, msg) {
   if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -217,7 +253,14 @@ function cancelRun(reason) {
 
 // ---- MCP endpoint (Streamable HTTP, JSON responses), used only by the claude processes we start ----
 
-async function handleRpc(req) {
+const EXT_INSTRUCTIONS =
+  "These tools work on Figlets Studio, open in the user's browser tab: dashboards for scientific data, each a " +
+  "React + Vite app running in an in-browser sandbox, built from figlets lib1 components. Call status first. " +
+  "Before changing a dashboard, call get_guide once and follow it: it explains the project, its libraries and " +
+  "the data tools. The user can watch the tab: your file changes and checks appear in its chat. Use post_message " +
+  "for a short note there when the user may be looking at the tab rather than at you.";
+
+async function handleRpc(req, ext) {
   const { id, method, params } = req;
   const reply = (result) => ({ jsonrpc: "2.0", id, result });
   const error = (code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
@@ -227,18 +270,20 @@ async function handleRpc(req) {
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "figlets-studio", version: VERSION },
+        ...(ext ? { instructions: EXT_INSTRUCTIONS } : {}),
       });
     case "ping":
       return reply({});
     case "tools/list":
       return reply({
-        tools: (run?.tools ?? []).map((t) => ({
+        tools: ((ext ? extTools ?? extCached ?? FALLBACK_EXT_TOOLS : run?.tools) ?? []).map((t) => ({
           name: t.name,
           description: t.description,
           inputSchema: t.inputSchema ?? { type: "object", properties: {} },
         })),
       });
     case "tools/call": {
+      if (ext) return reply(await callExt(params?.name, params?.arguments ?? {}));
       if (!run || !page) return reply({ content: [{ type: "text", text: "The Figlets Studio page is not connected." }], isError: true });
       const callId = nextCallId++;
       const current = run;
@@ -254,14 +299,36 @@ async function handleRpc(req) {
   }
 }
 
+// Before the tab has ever announced its tools: one tool that says what to do.
+const FALLBACK_EXT_TOOLS = [
+  { name: "status", description: "Whether the Figlets Studio tab is connected, and what is open there.", inputSchema: { type: "object", properties: {} } },
+];
+
+function callExt(name, args) {
+  if (!page) return errorResult(`The Figlets Studio tab isn't connected to the helper. Ask the user to open ${APP_URL} and connect it (Settings → AI → Claude Code, with the pairing code the helper printed).`);
+  if (!extTools)
+    return errorResult("The open Figlets Studio page is too old to take calls from your Claude Code session: ask the user to reload it.");
+  const callId = nextCallId++;
+  return new Promise((resolve) => {
+    extPending.set(callId, resolve);
+    send(page, { type: "ext_call", callId, name, args });
+  });
+}
+
+function endExtCalls(reason) {
+  for (const resolve of extPending.values()) resolve(errorResult(reason));
+  extPending.clear();
+}
+
 async function onHttp(req, res) {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   if (url.pathname === "/") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     return res.end(`figlets-studio-helper ${VERSION}\n`);
   }
-  // Only the claude CLI talks to the MCP endpoint; a browser (any page) always sends Origin.
-  if (url.pathname !== `/mcp/${mcpSecret}` || req.headers.origin) {
+  // Only the claude CLI talks to the MCP endpoints; a browser (any page) always sends Origin.
+  const ext = url.pathname === `/ext/${extToken}`;
+  if ((!ext && url.pathname !== `/mcp/${mcpSecret}`) || req.headers.origin) {
     res.writeHead(404);
     return res.end();
   }
@@ -287,7 +354,7 @@ async function onHttp(req, res) {
     return res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }));
   }
   const batch = Array.isArray(msg);
-  const replies = (await Promise.all((batch ? msg : [msg]).map(handleRpc))).filter(Boolean);
+  const replies = (await Promise.all((batch ? msg : [msg]).map((m) => handleRpc(m, ext)))).filter(Boolean);
   if (!replies.length) {
     res.writeHead(202);
     return res.end();
@@ -317,12 +384,22 @@ function onConnection(ws, req) {
       clearTimeout(timer);
       if (page && page !== ws) {
         cancelRun("another tab connected");
+        endExtCalls("Another Figlets Studio tab connected to the helper; call status to see what is open there.");
         page.close(4002, "Another tab connected");
       }
       page = ws;
+      extTools = null;
       log(`tab connected (${req.headers.origin})`);
       checkClaude().then((v) =>
-        send(ws, { type: "welcome", protocol: PROTOCOL, version: VERSION, claudeVersion: v, claude: CLAUDE, useApiKey: args.useApiKey }),
+        send(ws, {
+          type: "welcome",
+          protocol: PROTOCOL,
+          version: VERSION,
+          claudeVersion: v,
+          claude: CLAUDE,
+          useApiKey: args.useApiKey,
+          extUrl: `http://127.0.0.1:${port}/ext/${extToken}`,
+        }),
       );
       return;
     }
@@ -330,6 +407,24 @@ function onConnection(ws, req) {
     if (msg.type === "run") startRun(ws, msg);
     else if (msg.type === "cancel") {
       if (run && run.id === msg.runId) cancelRun("stopped from the page");
+    } else if (msg.type === "ext_tools") {
+      if (!Array.isArray(msg.tools)) return;
+      extTools = msg.tools;
+      const json = JSON.stringify(extTools);
+      if (json !== JSON.stringify(extCached)) {
+        extCached = extTools;
+        try {
+          writeFileSync(EXT_TOOLS_FILE, json);
+        } catch {
+          /* not essential */
+        }
+      }
+    } else if (msg.type === "ext_result") {
+      const resolve = extPending.get(msg.callId);
+      if (resolve) {
+        extPending.delete(msg.callId);
+        resolve({ content: Array.isArray(msg.content) ? msg.content : [{ type: "text", text: String(msg.content ?? "") }], isError: !!msg.isError });
+      }
     } else if (msg.type === "tool_result") {
       const resolve = run?.pending.get(msg.callId);
       if (resolve) {
@@ -342,8 +437,10 @@ function onConnection(ws, req) {
     clearTimeout(timer);
     if (page === ws) {
       page = null;
+      extTools = null;
       log("tab disconnected");
       cancelRun("tab disconnected");
+      endExtCalls("The Figlets Studio tab disconnected from the helper.");
     }
   });
 }
@@ -397,7 +494,11 @@ process.stdout.write(
       ? `Claude Code: ${v}${args.useApiKey ? "" : " (using your Claude login; ANTHROPIC_API_KEY is ignored)"}\n`
       : `Warning: could not run "${CLAUDE}". Install Claude Code and log in first.\n`) +
     `\nPairing code: ${code}\n\nOpen ${APP_URL}#pair=${code}\n` +
-    `(or paste the code in Settings → AI). Keep this running while you use the dashboard builder. Ctrl+C to stop.\n\n`,
+    `(or paste the code in Settings → AI). Keep this running while you use the dashboard builder. Ctrl+C to stop.\n\n` +
+    `Optional: to work on the open dashboard from your own Claude Code sessions, add this once:\n` +
+    `  claude mcp add --scope user --transport http figlets-studio http://127.0.0.1:${port}/ext/${extToken}\n` +
+    (port !== firstPort ? `(The port is ${port} this time, not ${firstPort}: the command differs while that port is taken.)\n` : "") +
+    `\n`,
 );
 
 const shutdown = () => {

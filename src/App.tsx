@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { runOpenRouter, transcript, type ChatMessage } from "./lib/agent";
 import { helper, runClaude } from "./lib/helper";
+import { startRemoteControl, useRemoteBusy, type RemoteHost } from "./lib/remote";
 import { runtime } from "./lib/runtime";
 import { deleteProject, getProject, listProjects, loadSettings, saveProject, saveSettings, subjectOf, type Project, type ProjectSummary, type Settings } from "./lib/storage";
 import { subjectFromConfig, subjectTitle, type Subject } from "./lib/subject";
@@ -209,12 +210,13 @@ export default function App() {
   const stop = () => abortRef.current?.abort();
 
   // ---- dashboards ----
-  const createDashboard = async (d: { subject: Subject; instructions?: string; ideas?: string }) => {
+  /** `design: false` leaves the starter as it is (a Claude Code session outside the browser designs it). */
+  const createDashboard = async (d: { subject: Subject; instructions?: string; ideas?: string; name?: string; design?: boolean }) => {
     const now = Date.now();
     const s = d.subject;
     const p: Project = {
       id: crypto.randomUUID(),
-      name: subjectTitle(s),
+      name: d.name || subjectTitle(s),
       createdAt: now,
       updatedAt: now,
       files: await dashboardFiles(s),
@@ -223,12 +225,13 @@ export default function App() {
       dandisetId: s.dandisetId,
       dandisetVersion: s.version,
       dandisetName: s.kind === "dandiset" ? s.name : s.dandisetName,
-      pendingDesign: aiReady ? initialPrompt(s, { instructions: d.instructions, ideas: d.ideas }) : undefined,
+      pendingDesign: aiReady && d.design !== false ? initialPrompt(s, { instructions: d.instructions, ideas: d.ideas }) : undefined,
     };
     await saveProject(p);
     await refreshList();
     setNewOpen(false);
     openProject(p);
+    return p;
   };
 
   const designNow = () => {
@@ -352,6 +355,53 @@ export default function App() {
 
   const sandboxUp = !!project && rt.projectId === project.id && rt.status !== "idle" && rt.status !== "booting";
 
+  // ---- outside control: Claude Code sessions in a terminal, through the helper (remote.ts) ----
+  const remoteBusy = useRemoteBusy();
+  const publishingRef = useRef(false);
+  publishingRef.current = !!publishStatus;
+  const hostRef = useRef<RemoteHost | null>(null);
+  hostRef.current = {
+    current: () => projectRef.current,
+    busy: () =>
+      runningRef.current
+        ? "The agent in the Figlets Studio tab is working on this dashboard."
+        : publishingRef.current
+          ? "The dashboard is being published from the tab."
+          : null,
+    show: () => setHome(false),
+    open: async (id) => {
+      if (projectRef.current?.id === id) {
+        setHome(false);
+        return;
+      }
+      const p = await getProject(id);
+      if (!p) throw new Error(`No dashboard ${id}.`);
+      openProject(p);
+    },
+    create: (subject, name) => createDashboard({ subject, name, design: false }),
+    publish,
+    updateMessages: (projectId, fn) => {
+      const cur = projectRef.current;
+      if (cur?.id !== projectId) return;
+      persist({ messages: fn(cur.messages) });
+    },
+    filesChanged: scheduleSnapshot,
+  };
+  useEffect(
+    () =>
+      startRemoteControl({
+        current: () => hostRef.current!.current(),
+        busy: () => hostRef.current!.busy(),
+        show: () => hostRef.current!.show(),
+        open: (id) => hostRef.current!.open(id),
+        create: (s, n) => hostRef.current!.create(s, n),
+        publish: () => hostRef.current!.publish(),
+        updateMessages: (id, fn) => hostRef.current!.updateMessages(id, fn),
+        filesChanged: () => hostRef.current!.filesChanged(),
+      }),
+    [],
+  );
+
   return (
     <div
       className={"app" + (home ? " home" : "")}
@@ -407,7 +457,7 @@ export default function App() {
           aiLabel={aiLabel}
           projects={projects}
           busy={running || !!publishStatus}
-          onTry={(e) => createDashboard({ subject: e.subject, ideas: e.guidance })}
+          onTry={async (e) => void (await createDashboard({ subject: e.subject, ideas: e.guidance }))}
           onNew={() => setNewOpen(true)}
           onOpen={handleSelect}
           onSettings={() => setSettingsOpen("ai")}
@@ -417,6 +467,7 @@ export default function App() {
         project={project}
         onClear={clearChat}
         running={running}
+        remoteBusy={remoteBusy}
         canSend={sandboxUp}
         aiReady={aiReady}
         aiLabel={aiLabel}
@@ -440,7 +491,7 @@ export default function App() {
         <NewDashboardModal
           aiReady={aiReady}
           aiLabel={aiLabel}
-          onCreate={createDashboard}
+          onCreate={async (d) => void (await createDashboard(d))}
           onOpenSettings={() => setSettingsOpen("ai")}
           onClose={() => setNewOpen(false)}
         />
