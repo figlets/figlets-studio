@@ -13,8 +13,9 @@
 // so Claude cannot read or change anything on this computer. Its only tools are the page's, served
 // here over MCP; each call is relayed to the tab, which runs it in its in-browser sandbox.
 //
-// Your own Claude Code sessions (optional): `claude mcp add` the endpoint printed at startup,
-// http://127.0.0.1:<port>/ext/<token>. Its tools (the same ones, plus opening, creating and publishing
+// Your own Claude Code sessions (optional): the figlets-studio Claude Code plugin (plugin/) relays to the
+// endpoint http://127.0.0.1:<port>/ext/<token>, finding the port in ~/.figlets-studio-helper/helper.json
+// (or `claude mcp add` that URL yourself). Its tools (the same ones, plus opening, creating and publishing
 // dashboards) are run by the paired tab on the dashboard open there. The token is kept in
 // ~/.figlets-studio-helper/ext-token, so the command stays valid across restarts.
 //
@@ -31,9 +32,10 @@
 //   --claude <path>       FIGLETS_STUDIO_CLAUDE         the claude executable (default: "claude" on PATH)
 //   --use-api-key                                           keep ANTHROPIC_API_KEY if set (default: removed, so
 //                                                           your subscription login is used)
+//                         FIGLETS_STUDIO_HELPER_DIR     where the helper keeps its files (default ~/.figlets-studio-helper)
 import { spawn, execFile } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -104,7 +106,7 @@ if (!/^[a-z][a-z0-9]{5,63}$/i.test(secret)) fail("The token must start with a le
 const mcpSecret = randomSecret(24); // path of the MCP endpoint; only the claude processes we start know it
 
 // Claude runs in an empty working directory of its own (its sessions are stored under it, so --resume works).
-const HOME_DIR = join(homedir(), ".figlets-studio-helper");
+const HOME_DIR = process.env.FIGLETS_STUDIO_HELPER_DIR || join(homedir(), ".figlets-studio-helper"); // also read by the plugin
 const WORKDIR = join(HOME_DIR, "work");
 mkdirSync(WORKDIR, { recursive: true });
 
@@ -125,6 +127,9 @@ const extToken = (() => {
 // The tools the tab offers to your own sessions, as it last announced them (cached so that a session started
 // before the tab connects still gets the full list).
 const EXT_TOOLS_FILE = join(HOME_DIR, "ext-tools.json");
+// Where this helper listens, for the Claude Code plugin's MCP server (plugin/figlets-studio-mcp.mjs), which
+// relays to whichever helper is running, so its setup doesn't depend on the port.
+const HELPER_FILE = join(HOME_DIR, "helper.json");
 
 const log = (msg) => process.stderr.write(`[helper] ${msg}\n`);
 
@@ -486,6 +491,12 @@ const wss = new WebSocketServer({
 });
 wss.on("connection", onConnection);
 
+try {
+  writeFileSync(HELPER_FILE, JSON.stringify({ port, pid: process.pid, version: VERSION }) + "\n");
+} catch (err) {
+  log(`couldn't write ${HELPER_FILE}: ${err?.message ?? err}`);
+}
+
 const code = `${port}${secret}`;
 const v = await checkClaude();
 process.stdout.write(
@@ -495,14 +506,19 @@ process.stdout.write(
       : `Warning: could not run "${CLAUDE}". Install Claude Code and log in first.\n`) +
     `\nPairing code: ${code}\n\nOpen ${APP_URL}#pair=${code}\n` +
     `(or paste the code in Settings → AI). Keep this running while you use the dashboard builder. Ctrl+C to stop.\n\n` +
-    `Optional: to work on the open dashboard from your own Claude Code sessions, add this once:\n` +
-    `  claude mcp add --scope user --transport http figlets-studio http://127.0.0.1:${port}/ext/${extToken}\n` +
-    (port !== firstPort ? `(The port is ${port} this time, not ${firstPort}: the command differs while that port is taken.)\n` : "") +
-    `\n`,
+    `Optional: to work on the open dashboard from your own Claude Code sessions, install the plugin once:\n` +
+    `  claude plugin marketplace add figlets/figlets-studio\n` +
+    `  claude plugin install figlets-studio@figlets-studio\n\n`,
 );
 
 const shutdown = () => {
   cancelRun("helper stopping");
+  try {
+    // Only if it is still ours (another helper may have started since).
+    if (JSON.parse(readFileSync(HELPER_FILE, "utf8")).pid === process.pid) unlinkSync(HELPER_FILE);
+  } catch {
+    /* gone already */
+  }
   setTimeout(() => process.exit(0), 300);
 };
 process.on("SIGINT", shutdown);

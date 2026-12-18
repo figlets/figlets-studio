@@ -1,0 +1,17 @@
+{
+  "name": "figlets-studio",
+  "owner": {
+    "name": "figlets"
+  },
+  "metadata": {
+    "description": "The Figlets Studio Claude Code plugin"
+  },
+  "plugins": [
+    {
+      "name": "figlets-studio",
+      "source": "./plugin",
+      "description": "Let Claude Code work on the dashboard open in a Figlets Studio browser tab (https://figlets.github.io/figlets-studio/)",
+      "version": "0.4.0"
+    }
+  ]
+}

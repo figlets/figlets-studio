@@ -1,6 +1,6 @@
 {
   "name": "figlets-studio-helper",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Lets the Figlets Studio web page run its agent on your local Claude Code login",
   "type": "module",
   "bin": {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { runOpenRouter, transcript, type ChatMessage } from "./lib/agent";
 import { helper, runClaude } from "./lib/helper";
-import { startRemoteControl, useRemoteBusy, type RemoteHost } from "./lib/remote";
+import { startRemoteControl, type RemoteHost } from "./lib/remote";
 import { runtime } from "./lib/runtime";
 import { deleteProject, getProject, listProjects, loadSettings, saveProject, saveSettings, subjectOf, type Project, type ProjectSummary, type Settings } from "./lib/storage";
 import { subjectFromConfig, subjectTitle, type Subject } from "./lib/subject";
@@ -356,7 +356,6 @@ export default function App() {
   const sandboxUp = !!project && rt.projectId === project.id && rt.status !== "idle" && rt.status !== "booting";
 
   // ---- outside control: Claude Code sessions in a terminal, through the helper (remote.ts) ----
-  const remoteBusy = useRemoteBusy();
   const publishingRef = useRef(false);
   publishingRef.current = !!publishStatus;
   const hostRef = useRef<RemoteHost | null>(null);
@@ -467,7 +466,6 @@ export default function App() {
         project={project}
         onClear={clearChat}
         running={running}
-        remoteBusy={remoteBusy}
         canSend={sandboxUp}
         aiReady={aiReady}
         aiLabel={aiLabel}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import type { Backend, Settings } from "../lib/storage";
 import { formatPrice, startOAuth, suggestedModels, type ModelInfo } from "../lib/openrouter";
 import { helper, HELPER_COMMAND, HELPER_COMMAND_FROM_CLONE } from "../lib/helper";
+import { setOutsideAllowed, useOutside } from "../lib/remote";
 
 export type SettingsFocus = false | "ai" | "figpack";
 
@@ -258,8 +259,7 @@ function ClaudeCodeSettings({ settings, onChange }: { settings: Settings; onChan
   };
   const connected = link.status === "connected";
   const ok = connected && !!link.claudeVersion && !link.mismatch;
-  const mcpAdd = link.extUrl ? `claude mcp add --scope user --transport http figlets-studio ${link.extUrl}` : "";
-  const [copiedMcp, setCopiedMcp] = useState(false);
+  const outside = useOutside();
 
   return (
     <>
@@ -313,30 +313,31 @@ function ClaudeCodeSettings({ settings, onChange }: { settings: Settings; onChan
       )}
       {connected && (
         <div className="field">
-          <div className="field-label">Also from your own Claude Code sessions (optional)</div>
-          {mcpAdd ? (
-            <>
-              <div className="cmd-box">
-                <code>{mcpAdd}</code>
-                <button
-                  className="btn btn-small"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(mcpAdd);
-                    setCopiedMcp(true);
-                    setTimeout(() => setCopiedMcp(false), 1500);
-                  }}
-                >
-                  {copiedMcp ? "Copied" : "Copy"}
-                </button>
-              </div>
-              <div className="field-hint">
-                Run this once in a terminal. Then any <code>claude</code> session can work on the dashboard open in this
-                tab (or open and create dashboards here): ask it to, e.g. "use figlets-studio to add a raster panel".
-                Its changes show up here live, and in this chat.
-              </div>
-            </>
+          <div className="field-label">Your own Claude Code sessions (optional)</div>
+          {!link.extUrl ? (
+            <div className="field-hint">This helper is too old for it: stop it and start it again with the latest command.</div>
           ) : (
-            <div className="field-hint">This helper is too old for it: stop it and start it again with the command above.</div>
+            <>
+              <label className="check-row">
+                <input type="checkbox" checked={outside.allowed} onChange={(e) => setOutsideAllowed(e.target.checked)} />
+                <span>Let them work on dashboards in this tab</span>
+              </label>
+              <div className="field-hint">
+                Install the figlets-studio plugin once, in a terminal. Then any <code>claude</code> session can work on the
+                dashboard open here (or open and create dashboards): ask it, e.g. "use figlets-studio to add a raster
+                panel". Its changes show up here live and in the chat, where a Stop button pauses it.
+              </div>
+              <CmdBox command="claude plugin marketplace add figlets/figlets-studio" />
+              <CmdBox command="claude plugin install figlets-studio@figlets-studio" />
+              {helperOlderThan(link.version, 0, 4) && (
+                <div className="field-hint">The plugin needs helper 0.4.0 or later: stop this one and start it again with the command.</div>
+              )}
+              <details className="how">
+                <summary>Without the plugin</summary>
+                <p>Add the helper's endpoint yourself (it only works while the helper is on this port):</p>
+                <CmdBox command={`claude mcp add --scope user --transport http figlets-studio ${link.extUrl}`} />
+              </details>
+            </>
           )}
         </div>
       )}
@@ -368,6 +369,31 @@ function ClaudeCodeSettings({ settings, onChange }: { settings: Settings; onChan
         </p>
       </details>
     </>
+  );
+}
+
+/** True if helper version `v` ("0.3.0") is older than major.minor. */
+function helperOlderThan(v: string, major: number, minor: number): boolean {
+  const [a, b] = v.split(".").map(Number);
+  return !(a > major || (a === major && b >= minor));
+}
+
+function CmdBox({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="cmd-box">
+      <code>{command}</code>
+      <button
+        className="btn btn-small"
+        onClick={() => {
+          navigator.clipboard?.writeText(command);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
   );
 }
 

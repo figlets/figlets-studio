@@ -98,22 +98,56 @@ const READS = new Set([
 const SHOWN = new Set([...TOOL_NAMES, "publish"]);
 const META = { backend: "external" as const, model: "Claude Code (outside the browser)" };
 
-// ---- what the UI shows: outside calls in flight ----
+// ---- the user's control: allowed or paused, and what is running ----
 
-let inFlight = 0;
+const ALLOW_KEY = "figlets-studio:outside-allowed";
+export interface OutsideState {
+  /** Outside sessions may work in this tab (Settings; Stop turns it off). */
+  allowed: boolean;
+  /** Calls running now. */
+  busy: number;
+  /** When the last call came in (run or refused), or the user stopped them: ms since epoch, 0 = never. */
+  lastAt: number;
+}
+let state: OutsideState = { allowed: readAllowed(), busy: 0, lastAt: 0 };
 const listeners = new Set<() => void>();
-const setInFlight = (n: number) => {
-  inFlight = n;
+const setState = (patch: Partial<OutsideState>) => {
+  state = { ...state, ...patch };
   listeners.forEach((fn) => fn());
 };
-export const useRemoteBusy = () =>
+/** Calls in flight: each can be answered early ("stopped") while its work finishes in the background. */
+const inflight = new Map<number, () => void>();
+
+function readAllowed(): boolean {
+  try {
+    return localStorage.getItem(ALLOW_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setOutsideAllowed(allowed: boolean) {
+  try {
+    localStorage.setItem(ALLOW_KEY, allowed ? "1" : "0");
+  } catch {
+    /* storage unavailable */
+  }
+  if (!allowed) for (const stop of [...inflight.values()]) stop();
+  setState({ allowed, lastAt: allowed ? 0 : Date.now() });
+}
+
+export const useOutside = () =>
   useSyncExternalStore(
     (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    () => inFlight > 0,
+    () => state,
   );
+
+const PAUSED =
+  "Refused: the user paused outside Claude Code sessions in the Figlets Studio tab. Stop here and tell the user; " +
+  "don't try again until they say they have resumed it (in the tab's chat, or Settings → AI).";
 
 // ---- the link ----
 
@@ -142,17 +176,27 @@ export function startRemoteControl(host: RemoteHost): () => void {
 }
 
 async function handle(host: RemoteHost, msg: { callId: number; name: string; args?: Record<string, any> }) {
-  setInFlight(inFlight + 1);
+  const name = String(msg.name);
   let content: Content[];
   let isError = false;
-  try {
-    content = await run(host, String(msg.name), msg.args ?? {});
-    isError = content[0]?.type === "text" && /^(Error|Refused)\b/.test(content[0].text);
-  } catch (err) {
-    content = [{ type: "text", text: `Error: ${(err as Error)?.message ?? err}` }];
+  if (!state.allowed && name !== "status") {
+    setState({ lastAt: Date.now() });
+    content = text(PAUSED);
     isError = true;
-  } finally {
-    setInFlight(inFlight - 1);
+  } else {
+    // Stop answers the call at once; the work itself (a command, a build) finishes in the background.
+    const stopped = new Promise<Content[]>((resolve) => inflight.set(msg.callId, () => resolve(text(PAUSED))));
+    setState({ busy: inflight.size, lastAt: Date.now() });
+    try {
+      content = await Promise.race([run(host, name, msg.args ?? {}), stopped]);
+      isError = content[0]?.type === "text" && /^(Error|Refused)\b/.test(content[0].text);
+    } catch (err) {
+      content = [{ type: "text", text: `Error: ${(err as Error)?.message ?? err}` }];
+      isError = true;
+    } finally {
+      inflight.delete(msg.callId);
+      setState({ busy: inflight.size, lastAt: Date.now() });
+    }
   }
   try {
     helper.send({ type: "ext_result", callId: msg.callId, content, isError });
@@ -307,6 +351,7 @@ async function statusText(host: RemoteHost): Promise<string> {
   }
   const busy = host.busy();
   if (busy) lines.push(`Busy: ${busy} Only reads work until it finishes.`);
+  if (!state.allowed) lines.push("Outside sessions: PAUSED by the user in the tab. Every other call is refused until they resume it.");
   return lines.join("\n");
 }
 

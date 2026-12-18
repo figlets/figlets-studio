@@ -1,0 +1,10 @@
+{
+  "name": "figlets-studio",
+  "description": "Let Claude Code work on the dashboard open in a Figlets Studio browser tab (https://figlets.github.io/figlets-studio/): explore the data, edit the dashboard in its in-browser sandbox, check the live preview, publish to figpack. Needs the Figlets Studio helper running and the tab connected.",
+  "version": "0.4.0",
+  "author": {
+    "name": "figlets"
+  },
+  "homepage": "https://github.com/figlets/figlets-studio",
+  "repository": "https://github.com/figlets/figlets-studio"
+}

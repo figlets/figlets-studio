@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "figlets-studio": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/figlets-studio-mcp.mjs"],
+      "env": {
+        "FIGLETS_STUDIO_HELPER_DIR": "${FIGLETS_STUDIO_HELPER_DIR:-}",
+        "FIGLETS_STUDIO_EXT_URL": "${FIGLETS_STUDIO_EXT_URL:-}"
+      }
+    }
+  }
+}

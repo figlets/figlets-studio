@@ -547,6 +547,38 @@ body.resizing iframe {
   flex-direction: column;
   gap: 4px;
 }
+.outside-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--accent-soft);
+  font-size: 12.5px;
+}
+.outside-bar.paused {
+  background: var(--code-bg);
+}
+.outside-bar .outside-text {
+  flex: 1;
+  min-width: 0;
+}
+.outside-bar .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.outside-bar .dot.live {
+  background: var(--accent);
+  animation: outside-pulse 1.2s ease-in-out infinite;
+}
+@keyframes outside-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
 .msg.assistant.outside {
   border-left: 2px solid var(--accent-soft);
   padding-left: 8px;
@@ -1488,6 +1520,13 @@ body.resizing iframe {
 .field-links .link-btn {
   color: var(--accent);
   font-size: 13px;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  cursor: pointer;
 }
 .field-hint {
   color: var(--muted);

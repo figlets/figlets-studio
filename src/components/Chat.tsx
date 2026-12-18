@@ -2,12 +2,11 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import type { ChatMessage, ContentPart, ToolCall } from "../lib/agent";
 import { subjectOf, type Project } from "../lib/storage";
 import { splitNextSteps } from "../lib/nextSteps";
+import { setOutsideAllowed, useOutside } from "../lib/remote";
 
 interface Props {
   project: Project | null;
   running: boolean;
-  /** A Claude Code session outside the browser is running a tool here (remote.ts). */
-  remoteBusy: boolean;
   canSend: boolean;
   aiReady: boolean;
   /** e.g. "Claude Code · sonnet" or "Claude Haiku 4.5 · $1.00 / $5.00" */
@@ -43,7 +42,9 @@ const SUGGESTIONS: Record<"dandiset" | "file" | "object", string[]> = {
 };
 
 export default function Chat(props: Props) {
-  const { project, running, remoteBusy, canSend, aiReady, aiLabel } = props;
+  const { project, running, canSend, aiReady, aiLabel } = props;
+  const outside = useOutside();
+  const remoteBusy = outside.busy > 0;
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const messages = project?.messages ?? [];
@@ -149,9 +150,9 @@ export default function Chat(props: Props) {
           />
         ))}
         {running && messages[messages.length - 1]?.role !== "assistant" && <div className="thinking">Working…</div>}
-        {remoteBusy && !running && <div className="thinking">Claude Code (outside the browser) is working…</div>}
       </div>
 
+      <OutsideBar />
       <footer className="composer">
         <textarea
           value={input}
@@ -181,6 +182,42 @@ export default function Chat(props: Props) {
         </div>
       </footer>
     </section>
+  );
+}
+
+const ACTIVE_FOR_MS = 60_000; // "working" stays up this long after the last call (sessions think between calls)
+const PAUSED_FOR_MS = 10 * 60_000; // "paused" shows this long after a stop or a refused call
+
+/** A Claude Code session outside the browser is working here (or was stopped): say so, with Stop / Resume. */
+function OutsideBar() {
+  const o = useOutside();
+  const [, tick] = useState(0);
+  const age = Date.now() - o.lastAt;
+  const working = o.allowed && (o.busy > 0 || age < ACTIVE_FOR_MS);
+  const paused = !o.allowed && age < PAUSED_FOR_MS;
+  // Re-check when the bar should go away.
+  useEffect(() => {
+    if (!working && !paused) return;
+    const t = setTimeout(() => tick((n) => n + 1), o.busy > 0 ? 5000 : Math.max(1000, (o.allowed ? ACTIVE_FOR_MS : PAUSED_FOR_MS) - age + 50));
+    return () => clearTimeout(t);
+  });
+  if (!working && !paused) return null;
+  return (
+    <div className={"outside-bar" + (paused ? " paused" : "")} role="status">
+      <span className={"dot" + (o.busy > 0 ? " live" : "")} />
+      <span className="outside-text">
+        {paused ? "Outside Claude Code sessions are paused" : o.busy > 0 ? "Claude Code (outside the browser) is working" : "Claude Code (outside the browser) is working here"}
+      </span>
+      {paused ? (
+        <button className="btn btn-small" onClick={() => setOutsideAllowed(true)} title="Let Claude Code sessions outside the browser work in this tab again">
+          Resume
+        </button>
+      ) : (
+        <button className="btn btn-small" onClick={() => setOutsideAllowed(false)} title="Refuse its calls until you resume (it is told to stop and ask you)">
+          Stop
+        </button>
+      )}
+    </div>
   );
 }
 
